@@ -220,11 +220,15 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
         setIsHovering(false);
     }, []);
 
-    const onBottomMouseOver = useCallback(() => {
-        setIsBottomHovering(true);
+    // Mouse only: touches on the bar are handled by its touch listeners below, and a tap in the settings menu (inside
+    // the bar in React's tree) would set this with no leave to clear it, keeping the controls up after the menu closes
+    const onBottomPointerOver = useCallback((event: React.PointerEvent) => {
+        if (event.pointerType !== "touch") {
+            setIsBottomHovering(true);
+        }
     }, []);
 
-    const onBottomMouseLeave = useCallback(() => {
+    const onBottomPointerLeave = useCallback(() => {
         setIsBottomHovering(false);
     }, []);
 
@@ -937,8 +941,8 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
             </Box>
             <Box
                 id={bottomDivId}
-                onMouseOver={onBottomMouseOver}
-                onMouseLeave={onBottomMouseLeave}
+                onPointerOver={onBottomPointerOver}
+                onPointerLeave={onBottomPointerLeave}
                 sx={{
                     width: "100%",
                     height: "40px",
