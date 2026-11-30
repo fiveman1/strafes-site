@@ -30,6 +30,10 @@ import ToggleButton from "./ToggleButton";
 import { GraphicsLevel, GraphicsSettings } from "./graphicsSettings";
 import { CommentMarker } from "../../common/comments";
 import CommentPopups from "../replays/comments/CommentPopups";
+import FreeCameraHelp from "./FreeCameraHelp";
+import KeyboardShortcuts from "./KeyboardShortcuts";
+import KeyboardIcon from '@mui/icons-material/Keyboard';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 
 // HUD elements are drawn at full size on players at least this tall, and shrink with the player below it,
 // so they always cover the same part of the player
@@ -89,6 +93,10 @@ interface PlaybackOverlayProps {
     commentMarkers?: CommentMarker[]
     /** Opens the video recording panel. Unset where videos can't be recorded. */
     onOpenVideo?: () => void
+    /** Set while the free camera is on: a mouse click on the player calls this instead of pausing */
+    onFreeCameraClick?: () => void
+    /** The free camera's base speed while it's on */
+    freeCameraSpeed?: number
 }
 
 /** Gap between the settings menu and the top of the player, in pixels. */
@@ -101,13 +109,14 @@ const SHOW_DIFF_SETTING = "player_showDiff";
 const SHOW_FPS_SETTING = "player_showFps";
 const SHOW_DEBUG_SETTING = "player_showDebug";
 const SHOW_COMMENTS_SETTING = "player_showComments";
+const SHOW_FREE_CAMERA_HELP_SETTING = "player_showFreeCameraHelp";
 
 function PlaybackOverlay(props: PlaybackOverlayProps) {
     const { time, downloadStats, duration, paused, offset, fullscreen, speed, onDragPlayback, 
         onSetPlayback, onSetPause, onFullscreen, onSeek, onReset, onSetSpeed, speedTextRef, jhudRef,
         playerWidth, playerHeight, inputContainerRef, loading, errorReplay, diffTimeTextRef, diffSpeedTextRef, allowDiff,
         thumbCanvasRef, setThumbTime, showThumb, thumbEnabled, debugInfo, fpsTextRef, frameStatsTextRef, setShowingThumb,
-        graphicsSettings, graphicsLevel, commentMarkers } = props;
+        graphicsSettings, graphicsLevel, commentMarkers, onFreeCameraClick, freeCameraSpeed } = props;
     const onOpenVideo = playerWidth >= VIDEO_BUTTON_MIN_PLAYER_WIDTH ? props.onOpenVideo : undefined;
 
     const [ isHovering, setIsHovering ] = useState(false);
@@ -123,8 +132,11 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
     const [ showDebug, onClickDebugButton ] = usePersistedToggle(SHOW_DEBUG_SETTING, false);
     // Only the pop-ups; the seek bar's markers show either way
     const [ showComments, onClickCommentsButton ] = usePersistedToggle(SHOW_COMMENTS_SETTING, true);
+    const [ showFreeCameraHelp, toggleFreeCameraHelp ] = usePersistedToggle(SHOW_FREE_CAMERA_HELP_SETTING, true);
     const verySmallScreen = useMediaQuery("(max-width: 480px)");
     const smallScreen = useMediaQuery("(max-width: 660px)");
+    // keyboard shortcuts are only listed where there's likely a keyboard, guessed from a mouse or trackpad
+    const hasFinePointer = useMediaQuery("(any-pointer: fine)");
     // The FPS and frame stats are written straight into the DOM every half second, so copy what's shown.
     // Narrow screens move the frame stats out of the FPS column, see frameStatsBox.
     const fpsColumnRef = useRef<HTMLDivElement>(null);
@@ -162,6 +174,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
         return () => clearTimeout(timeout);
     }, [statsCopied]);
     const [ settingsEl, setSettingsEl ] = useState<HTMLButtonElement | null>(null);
+    const [ settingsPage, setSettingsPage ] = useState<"main" | "shortcuts">("main");
     
     const playerRef = useRef<HTMLDivElement>(null);
     const playerMainRef = useRef<HTMLDivElement>(null);
@@ -244,10 +257,13 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
             setWasRecentAction(true);
             lastAction.current = Date.now();
         }
+        else if (onFreeCameraClick) {
+            onFreeCameraClick();
+        }
         else {
             onPausePlay();
         }
-    }, [onPausePlay]);
+    }, [onPausePlay, onFreeCameraClick]);
 
     // The menu opens upward inside the player, so on short players (phones held upright) it scrolls
     // instead of running off the top. It's measured when opening, so the first layout already fits.
@@ -269,10 +285,24 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
             setSettingsEl(null);
         }
         else {
+            setSettingsPage("main");
             setSettingsMaxHeight(measureSettingsSpace());
             setSettingsEl(settingsButtonRef.current);
         }
     }, [settingsOpen, measureSettingsSpace]);
+
+    const onToggleShortcuts = useCallback(() => {
+        if (settingsOpen && settingsPage === "shortcuts") {
+            setSettingsEl(null);
+        }
+        else {
+            setSettingsPage("shortcuts");
+            setSettingsMaxHeight(measureSettingsSpace());
+            setSettingsEl(settingsButtonRef.current);
+        }
+    }, [settingsOpen, settingsPage, measureSettingsSpace]);
+    const onShowShortcuts = useCallback(() => setSettingsPage("shortcuts"), []);
+    const onHideShortcuts = useCallback(() => setSettingsPage("main"), []);
 
     const onChangeSpeed = useCallback((e: Event, speed: number) => {
         onSetSpeed(speed);
@@ -298,6 +328,12 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
             return;
         }
 
+        if (event.code === "KeyG" && freeCameraSpeed !== undefined && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            event.preventDefault();
+            toggleFreeCameraHelp();
+            return;
+        }
+
         let didAction = false;
         
         if (event.key === " ") {
@@ -311,6 +347,10 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
         else if (event.key === "ArrowRight") {
             didAction = true;
             onSeek(3);
+        }
+        else if (event.key === "?") {
+            didAction = true;
+            onToggleShortcuts();
         }
         else if (event.key === "f") {
             didAction = true;
@@ -336,7 +376,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
             setWasRecentAction(true);
             lastAction.current = Date.now();
         }
-    }, [onPausePlay, onReset, onSeek, onSetPause, onSwapFullscreen]);
+    }, [onPausePlay, onReset, onSeek, onSetPause, onSwapFullscreen, freeCameraSpeed, toggleFreeCameraHelp, onToggleShortcuts]);
 
     useEffect(() => {
         document.addEventListener("keydown", onKeyDown);
@@ -392,7 +432,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
         if (!settingsOpen) return;
         setSettingsMaxHeight(measureSettingsSpace());
         settingsPopperRef.current?.update();
-    }, [settingsOpen, playerHeight, fullscreen, measureSettingsSpace]);
+    }, [settingsOpen, settingsPage, playerHeight, fullscreen, measureSettingsSpace]);
 
     useEffect(() => {
         const div = document.getElementById(bottomDivId);
@@ -537,6 +577,8 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
                     playing={!paused && !isDragging}
                     // Below the download progress and debug info, which share the top left corner
                     top={8 + (leftHudHeight > 0 ? leftHudHeight * +debugHudScale + 6 : 0)} />}
+                {freeCameraSpeed !== undefined && showFreeCameraHelp && !errorReplay &&
+                <FreeCameraHelp speed={freeCameraSpeed} hudScale={hudScale} />}
                 <Box
                     ref={jhudRef}
                     style={{ transform: `translate(-50%) scale(${hudScale})` }}
@@ -1009,6 +1051,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
                                 // wide enough for the four graphics presets on one line and the HUD toggles on two
                                 width: verySmallScreen ? "220px" : "260px"
                             }}>
+                            {settingsPage === "shortcuts" ? <KeyboardShortcuts onBack={onHideShortcuts} /> : <>
                             <Box sx={{
                                 display: "flex"
                             }}>
@@ -1124,6 +1167,35 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
                                     {commentMarkers && <ToggleButton label="Comments" active={showComments} onClick={onClickCommentsButton} />}
                                 </Box>
                             </Box>
+                            {hasFinePointer &&
+                            <Typography
+                                variant="subtitle2"
+                                component="button"
+                                onClick={onShowShortcuts}
+                                sx={{
+                                    // doubled class so these beat the player's round button style
+                                    "&&": {
+                                        mt: 1.5,
+                                        display: "flex",
+                                        alignItems: "center",
+                                        width: "100%",
+                                        p: 0,
+                                        border: 0,
+                                        borderRadius: "4px",
+                                        bgcolor: "transparent",
+                                        color: "white",
+                                        cursor: "pointer",
+                                        textAlign: "left",
+                                        "&:hover": {
+                                            bgcolor: "#ffffff1a"
+                                        }
+                                    }
+                                }}>
+                                Keyboard shortcuts
+                                <KeyboardIcon fontSize="small" sx={{ ml: 0.75 }} />
+                                <ChevronRightIcon fontSize="small" sx={{ ml: "auto" }} />
+                            </Typography>}
+                            </>}
                         </Box>
                     </Box>
                 </Popper>

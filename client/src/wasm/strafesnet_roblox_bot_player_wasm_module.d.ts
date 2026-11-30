@@ -157,6 +157,26 @@ export class FrameBlend {
     [Symbol.dispose](): void;
 }
 
+/**
+ * A camera flown by hand instead of following the replay, see Graphics.render_free_camera.
+ */
+export class FreeCamera {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Moves this far in units: forward along the view, right level with the ground, up straight up.
+     */
+    fly(right: number, up: number, forward: number): void;
+    /**
+     * Starts where the replay camera is right now.
+     */
+    constructor(bot: StreamableBot, session: StreamableSession);
+    /**
+     * Turns right and up by these angles in radians.
+     */
+    turn(right: number, up: number): void;
+}
+
 export class Graphics {
     private constructor();
     free(): void;
@@ -195,6 +215,10 @@ export class Graphics {
      */
     new_frame_blend(surface: Surface): FrameBlend;
     new_surface(canvas: HTMLCanvasElement): Surface;
+    /**
+     * Like render_session, but looking from the free camera instead of the replay camera.
+     */
+    render_free_camera(surface: Surface, map: StreamableMap, session: StreamableSession, camera: FreeCamera): void;
     render_head(surface: Surface, map: StreamableMap, bot: StreamableBot, head: StreamableHead): void;
     render_session(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
     /**
@@ -528,6 +552,10 @@ export class StreamableMap {
      * Lightmap chunks still go on the GPU over the next frames rendered.
      */
     is_loaded(): boolean;
+    /**
+     * Like next_block_session, for the free camera's view.
+     */
+    next_block_free_camera(session: StreamableSession, camera: FreeCamera, surface: Surface): MapBlockRange | undefined;
     next_block_head_throttled(bot: StreamableBot, head: StreamableHead, surface: Surface): MapBlockRange | undefined;
     /**
      * Returns the next block to download in a reasonable order based on the
@@ -723,6 +751,7 @@ export interface InitOutput {
     readonly __wbg_downloadbotblockrangeerror_free: (a: number, b: number) => void;
     readonly __wbg_downloadmapblockrangeerror_free: (a: number, b: number) => void;
     readonly __wbg_frameblend_free: (a: number, b: number) => void;
+    readonly __wbg_freecamera_free: (a: number, b: number) => void;
     readonly __wbg_get_checkpoint_run_time: (a: number) => number;
     readonly __wbg_get_checkpoint_speed: (a: number) => number;
     readonly __wbg_get_checkpoint_stage: (a: number) => number;
@@ -840,6 +869,9 @@ export interface InitOutput {
     readonly downloadbotblockrangeerror_request: (a: number) => number;
     readonly downloadmapblockrangeerror_error: (a: number) => any;
     readonly downloadmapblockrangeerror_request: (a: number) => number;
+    readonly freecamera_fly: (a: number, b: number, c: number, d: number) => void;
+    readonly freecamera_new: (a: number, b: number) => number;
+    readonly freecamera_turn: (a: number, b: number, c: number) => void;
     readonly graphics_add_video_sample: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly graphics_camera_stats: (a: number, b: number) => void;
     readonly graphics_debug_info: (a: number, b: number) => void;
@@ -848,6 +880,7 @@ export interface InitOutput {
     readonly graphics_light_distance: (a: number) => number;
     readonly graphics_new_frame_blend: (a: number, b: number) => number;
     readonly graphics_new_surface: (a: number, b: number, c: any) => void;
+    readonly graphics_render_free_camera: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_head: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_session: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_video_frame: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -903,6 +936,7 @@ export interface InitOutput {
     readonly streamablemap_insert_lightmap_chunk: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly streamablemap_insert_prepared_regions: (a: number, b: number, c: number) => number;
     readonly streamablemap_is_loaded: (a: number) => number;
+    readonly streamablemap_next_block_free_camera: (a: number, b: number, c: number, d: number) => number;
     readonly streamablemap_next_block_head_throttled: (a: number, b: number, c: number, d: number) => number;
     readonly streamablemap_next_block_session: (a: number, b: number, c: number, d: number) => number;
     readonly streamablemap_preparer_context: (a: number, b: number) => void;
@@ -939,14 +973,14 @@ export interface InitOutput {
     readonly transcodedtexture_take_data: (a: number, b: number) => void;
     readonly transcodedtexture_texture_id: (a: number) => number;
     readonly transcodedtexture_width: (a: number) => number;
-    readonly __wasm_bindgen_func_elem_2061: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2061_201: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2061_203: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2061_204: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3417: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3434: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2066: (a: number, b: number, c: any) => void;
-    readonly __wasm_bindgen_func_elem_2066_202: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2073: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2073_206: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2073_208: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2073_209: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3429: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3446: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2078: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2078_207: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

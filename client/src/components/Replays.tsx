@@ -35,6 +35,7 @@ import { mapIngestStats, PlaybackStats } from "./playback/playbackStats";
 import { AutoGraphicsTuner, canvasPixelRatio, GraphicsLevel, guessGraphicsLevel, toGraphicsQuality, useGraphicsSettings } from "./playback/graphicsSettings";
 import { canRecordVideo } from "./playback/videoRecorder";
 import VideoPanel, { RecordingSources } from "./playback/VideoPanel";
+import { FreeCameraController } from "./playback/freeCamera";
 
 /** The largest player that fits in width x height, with its aspect ratio kept within the allowed range */
 function getPlayerSize(width: number, height: number, fullscreen: boolean) {
@@ -501,6 +502,19 @@ function Replays() {
     const diffBvhRef = useRef<Bvh>(null);
     const playbackRef = useRef<StreamableSession>(null);
     const thumbPlaybackRef = useRef<StreamableHead>(null);
+    // the base speed while the free camera is on
+    const [ freeCameraSpeed, setFreeCameraSpeed ] = useState<number | undefined>(undefined);
+    const freeCameraRef = useRef<FreeCameraController>(null);
+    freeCameraRef.current ??= new FreeCameraController(
+        () => playerRef.current,
+        () => {
+            const bot = botRef.current;
+            const session = playbackRef.current;
+            return bot && session ? { bot, session } : undefined;
+        },
+        setFreeCameraSpeed,
+    );
+    useEffect(() => freeCameraRef.current?.attach(), []);
     const diffPlaybackRef = useRef<CompleteHead>(null);
 
     const animTimer = useRef(0);
@@ -742,7 +756,10 @@ function Replays() {
                     const botBlock = bot.next_block_throttled(playback, 2);
                     if (botBlock) return downloadBot(botBlock);
 
-                    const mapBlock = map.next_block_session(bot, playback, surface);
+                    const freeCamera = freeCameraRef.current?.cameraFor(playback);
+                    const mapBlock = freeCamera
+                        ? map.next_block_free_camera(playback, freeCamera, surface)
+                        : map.next_block_session(bot, playback, surface);
                     if (mapBlock) return downloadMap(mapBlock);
 
                     const eagerBotBlock = bot.next_block_eager(playback, 2);
@@ -925,7 +942,14 @@ function Replays() {
                     const promoteStart = performance.now();
                     map.promote_ready_assets(graphics);
                     const renderStart = performance.now();
-                    graphics.render_session(surface, map, bot, playback);
+                    const freeCamera = freeCameraRef.current?.cameraFor(playback);
+                    if (freeCamera) {
+                        freeCameraRef.current?.step(timeMs);
+                        graphics.render_free_camera(surface, map, playback, freeCamera);
+                    }
+                    else {
+                        graphics.render_session(surface, map, bot, playback);
+                    }
                     firstRenderMs ??= timeMs;
                     stats.addRender(renderStart - promoteStart, performance.now() - renderStart);
                     stats.report(frameStatsTextRef.current, graphics);
@@ -1128,6 +1152,8 @@ function Replays() {
         }
     }, []);
 
+    const onFreeCameraClick = useCallback(() => freeCameraRef.current?.lockMouse(), []);
+
     const onChangePlaybackSpeed = useCallback((speed: number) => {
         setPlaybackSpeed(speed);
         const playback = playbackRef.current;
@@ -1323,6 +1349,8 @@ function Replays() {
                                     graphicsLevel={graphicsLevel}
                                     commentMarkers={commentMarkers}
                                     onOpenVideo={graphicsReady && !error && canRecordVideo() ? onOpenVideo : undefined}
+                                    onFreeCameraClick={freeCameraSpeed !== undefined ? onFreeCameraClick : undefined}
+                                    freeCameraSpeed={freeCameraSpeed}
                                 />
                             </Box>
                             {(loading && !error && !videoOpen) &&
