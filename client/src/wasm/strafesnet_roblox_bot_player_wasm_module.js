@@ -929,6 +929,22 @@ export class Graphics {
         wasm.graphics_render_session(this.__wbg_ptr, surface.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr);
     }
     /**
+     * Like render_free_camera, looking from the third person camera behind the runner.
+     * @param {Surface} surface
+     * @param {StreamableMap} map
+     * @param {StreamableBot} bot
+     * @param {StreamableSession} session
+     * @param {ThirdPersonCamera} camera
+     */
+    render_third_person(surface, map, bot, session, camera) {
+        _assertClass(surface, Surface);
+        _assertClass(map, StreamableMap);
+        _assertClass(bot, StreamableBot);
+        _assertClass(session, StreamableSession);
+        _assertClass(camera, ThirdPersonCamera);
+        wasm.graphics_render_third_person(this.__wbg_ptr, surface.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr, camera.__wbg_ptr);
+    }
+    /**
      * Like render_session, for recording a video once the whole map is loaded (StreamableMap.is_loaded), see
      * with_video_settings. The debug stats keep the last render_session's camera.
      * @param {Surface} surface
@@ -960,7 +976,7 @@ export class Graphics {
         wasm.graphics_set_bounce_light(this.__wbg_ptr, bounce_light);
     }
     /**
-     * The runner's avatar, drawn by render_free_camera, from Avatar.prepare, or undefined for a stand-in.
+     * The runner's avatar, drawn by render_free_camera and render_third_person, from Avatar.prepare, or undefined for a stand-in.
      * @param {Uint8Array | number[] | null} [prepared]
      */
     set_character(prepared) {
@@ -2035,6 +2051,22 @@ export class StreamableMap {
         return ret === 0 ? undefined : MapBlockRange.__wrap(ret);
     }
     /**
+     * Like next_block_session, for render_third_person's view.
+     * @param {StreamableBot} bot
+     * @param {StreamableSession} session
+     * @param {Surface} surface
+     * @param {ThirdPersonCamera} camera
+     * @returns {MapBlockRange | undefined}
+     */
+    next_block_third_person(bot, session, surface, camera) {
+        _assertClass(bot, StreamableBot);
+        _assertClass(session, StreamableSession);
+        _assertClass(surface, Surface);
+        _assertClass(camera, ThirdPersonCamera);
+        const ret = wasm.streamablemap_next_block_third_person(this.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr, surface.__wbg_ptr, camera.__wbg_ptr);
+        return ret === 0 ? undefined : MapBlockRange.__wrap(ret);
+    }
+    /**
      * What a ModelPreparer for this map is made with.
      * @returns {Uint8Array}
      */
@@ -2562,6 +2594,65 @@ export class TextureJob {
     }
 }
 if (Symbol.dispose) TextureJob.prototype[Symbol.dispose] = TextureJob.prototype.free;
+
+/**
+ * A camera behind the runner's eyes, see Graphics.render_third_person. It looks the way the replay camera looks until
+ * it's turned, then keeps its own direction until follow.
+ */
+export class ThirdPersonCamera {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ThirdPersonCameraFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_thirdpersoncamera_free(ptr, 0);
+    }
+    /**
+     * Looks the way the replay camera looks again.
+     */
+    follow() {
+        wasm.thirdpersoncamera_follow(this.__wbg_ptr);
+    }
+    /**
+     * @returns {boolean}
+     */
+    is_following() {
+        const ret = wasm.thirdpersoncamera_is_following(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} distance
+     */
+    constructor(distance) {
+        const ret = wasm.thirdpersoncamera_new(distance);
+        this.__wbg_ptr = ret;
+        ThirdPersonCameraFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} distance
+     */
+    set_distance(distance) {
+        wasm.thirdpersoncamera_set_distance(this.__wbg_ptr, distance);
+    }
+    /**
+     * Turns the view right and up by these angles in radians, moving the camera around the runner, starting from the
+     * replay camera's direction if it was following it.
+     * @param {StreamableBot} bot
+     * @param {StreamableSession} session
+     * @param {number} right
+     * @param {number} up
+     */
+    turn(bot, session, right, up) {
+        _assertClass(bot, StreamableBot);
+        _assertClass(session, StreamableSession);
+        wasm.thirdpersoncamera_turn(this.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr, right, up);
+    }
+}
+if (Symbol.dispose) ThirdPersonCamera.prototype[Symbol.dispose] = ThirdPersonCamera.prototype.free;
 
 /**
  * A texture ready to upload, as plain data so it can be sent between a web worker and the page.
@@ -3366,7 +3457,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_3600(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_3617(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -4150,37 +4241,37 @@ function __wbg_get_imports() {
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 368, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3583);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3600);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 306, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2227);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2244);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDeviceLostInfo")], shim_idx: 310, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2232);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2249);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPURenderPipeline")], shim_idx: 306, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2227_210);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2244_217);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 310, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2232_211);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2249_218);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 306, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2227_212);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2244_219);
             return ret;
         },
         __wbindgen_generic_0000000000000007: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 306, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2227_213);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2244_220);
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0) {
@@ -4213,22 +4304,22 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_2232(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_2232(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_2249(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_2249(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2232_211(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_2232_211(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_2249_218(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_2249_218(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_3600(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_3600(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_3617(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_3617(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_3583(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_3600(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_3583(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_3600(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4239,10 +4330,10 @@ function __wasm_bindgen_func_elem_3583(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2227(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2244(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2227(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2244(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4253,10 +4344,10 @@ function __wasm_bindgen_func_elem_2227(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2227_210(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2244_217(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2227_210(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2244_217(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4267,10 +4358,10 @@ function __wasm_bindgen_func_elem_2227_210(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2227_212(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2244_219(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2227_212(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2244_219(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4281,10 +4372,10 @@ function __wasm_bindgen_func_elem_2227_212(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2227_213(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2244_220(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2227_213(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2244_220(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4477,6 +4568,9 @@ const SurfaceFinalization = (typeof FinalizationRegistry === 'undefined')
 const TextureJobFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_texturejob_free(ptr, 1));
+const ThirdPersonCameraFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_thirdpersoncamera_free(ptr, 1));
 const TranscodedTextureFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_transcodedtexture_free(ptr, 1));

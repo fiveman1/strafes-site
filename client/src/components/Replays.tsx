@@ -36,6 +36,7 @@ import { AutoGraphicsTuner, canvasPixelRatio, GraphicsLevel, guessGraphicsLevel,
 import { canRecordVideo } from "./playback/videoRecorder";
 import VideoPanel, { RecordingSources } from "./playback/VideoPanel";
 import { FreeCameraController } from "./playback/freeCamera";
+import { ThirdPersonController, ThirdPersonState } from "./playback/thirdPerson";
 import { loadAvatar } from "./playback/avatar";
 
 /** The largest player that fits in width x height, with its aspect ratio kept within the allowed range */
@@ -517,10 +518,30 @@ function Replays() {
             const session = playbackRef.current;
             return bot && session ? { bot, session } : undefined;
         },
-        setFreeCameraSpeed,
+        speed => {
+            // one of the two cameras at a time
+            if (speed !== undefined) thirdPersonRef.current?.stop(true);
+            setFreeCameraSpeed(speed);
+        },
     );
     useEffect(() => freeCameraRef.current?.attach(), []);
-    // The runner's avatar, which the free camera shows: loaded the first time it's turned on in a replay, with a stand-in
+    // set while the third person camera is on
+    const [ thirdPerson, setThirdPerson ] = useState<ThirdPersonState | undefined>(undefined);
+    const thirdPersonRef = useRef<ThirdPersonController>(null);
+    thirdPersonRef.current ??= new ThirdPersonController(
+        () => playerRef.current,
+        () => {
+            const bot = botRef.current;
+            const session = playbackRef.current;
+            return bot && session ? { bot, session } : undefined;
+        },
+        state => {
+            if (state !== undefined) freeCameraRef.current?.stop(true);
+            setThirdPerson(state);
+        },
+    );
+    useEffect(() => thirdPersonRef.current?.attach(), []);
+    // The runner's avatar, which the free and third person cameras show: loaded the first time one is turned on in a replay, with a stand-in
     // drawn until then. The frame loop hands it to the graphics, which are shared with earlier replays, so it starts out
     // replacing theirs with the stand-in.
     const pendingAvatarRef = useRef<{ prepared: Uint8Array | undefined } | null>({ prepared: undefined });
@@ -528,10 +549,10 @@ function Replays() {
     const avatarRetryRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     // why the stand-in is showing, while it is
     const [ avatarStatus, setAvatarStatus ] = useState<string>();
-    const freeCameraOn = freeCameraSpeed !== undefined;
+    const showsAvatar = freeCameraSpeed !== undefined || thirdPerson !== undefined;
     const runnerId = replay?.userId;
     useEffect(() => {
-        if (!freeCameraOn || runnerId === undefined || avatarUserRef.current === runnerId) return;
+        if (!showsAvatar || runnerId === undefined || avatarUserRef.current === runnerId) return;
         avatarUserRef.current = runnerId;
         setAvatarStatus("Loading the runner's avatar");
         let tries = 0;
@@ -550,7 +571,7 @@ function Replays() {
                     }
                     else {
                         setAvatarStatus("Roblox hasn't made the runner's avatar yet");
-                        // turning the free camera on again tries again
+                        // turning a camera that shows it on again tries again
                         avatarUserRef.current = undefined;
                     }
                     break;
@@ -564,7 +585,7 @@ function Replays() {
             }
         });
         tryLoad();
-    }, [freeCameraOn, runnerId]);
+    }, [showsAvatar, runnerId]);
     useEffect(() => () => {
         avatarUserRef.current = undefined;
         clearTimeout(avatarRetryRef.current);
@@ -813,8 +834,11 @@ function Replays() {
                     if (botBlock) return downloadBot(botBlock);
 
                     const freeCamera = freeCameraRef.current?.cameraFor(playback);
+                    const thirdPerson = thirdPersonRef.current?.active;
                     const mapBlock = freeCamera
                         ? map.next_block_free_camera(playback, freeCamera, surface)
+                        : thirdPerson
+                        ? map.next_block_third_person(bot, playback, surface, thirdPerson)
                         : map.next_block_session(bot, playback, surface);
                     if (mapBlock) return downloadMap(mapBlock);
 
@@ -999,6 +1023,7 @@ function Replays() {
                     map.promote_ready_assets(graphics);
                     const renderStart = performance.now();
                     const freeCamera = freeCameraRef.current?.cameraFor(playback);
+                    const thirdPerson = thirdPersonRef.current?.active;
                     const pendingAvatar = pendingAvatarRef.current;
                     if (pendingAvatar) {
                         pendingAvatarRef.current = null;
@@ -1013,6 +1038,9 @@ function Replays() {
                     if (freeCamera) {
                         freeCameraRef.current?.step(timeMs);
                         graphics.render_free_camera(surface, map, bot, playback, freeCamera);
+                    }
+                    else if (thirdPerson) {
+                        graphics.render_third_person(surface, map, bot, playback, thirdPerson);
                     }
                     else {
                         graphics.render_session(surface, map, bot, playback);
@@ -1219,7 +1247,10 @@ function Replays() {
         }
     }, []);
 
-    const onFreeCameraClick = useCallback(() => freeCameraRef.current?.lockMouse(), []);
+    const onCameraClick = useCallback(() => {
+        freeCameraRef.current?.lockMouse();
+        thirdPersonRef.current?.lockMouse();
+    }, []);
 
     const onChangePlaybackSpeed = useCallback((speed: number) => {
         setPlaybackSpeed(speed);
@@ -1416,8 +1447,9 @@ function Replays() {
                                     graphicsLevel={graphicsLevel}
                                     commentMarkers={commentMarkers}
                                     onOpenVideo={graphicsReady && !error && canRecordVideo() ? onOpenVideo : undefined}
-                                    onFreeCameraClick={freeCameraSpeed !== undefined ? onFreeCameraClick : undefined}
+                                    onCameraClick={showsAvatar ? onCameraClick : undefined}
                                     freeCameraSpeed={freeCameraSpeed}
+                                    thirdPerson={thirdPerson}
                                     avatarStatus={avatarStatus}
                                 />
                             </Box>

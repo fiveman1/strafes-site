@@ -56,6 +56,8 @@ function KeyboardShortcuts({ onBack }: KeyboardShortcutsProps) {
                 <span className="shortcutAction">Fullscreen</span>
                 <Box className="shortcutKeys"><Keycap>X</Keycap></Box>
                 <span className="shortcutAction">Free camera</span>
+                <Box className="shortcutKeys"><Keycap>V</Keycap></Box>
+                <span className="shortcutAction">Third person camera</span>
                 <Box className="shortcutKeys"><Keycap>?</Keycap></Box>
                 <span className="shortcutAction">This list</span>
             </Box>

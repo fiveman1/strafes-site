@@ -244,6 +244,10 @@ export class Graphics {
     render_head(surface: Surface, map: StreamableMap, bot: StreamableBot, head: StreamableHead): void;
     render_session(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
     /**
+     * Like render_free_camera, looking from the third person camera behind the runner.
+     */
+    render_third_person(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession, camera: ThirdPersonCamera): void;
+    /**
      * Like render_session, for recording a video once the whole map is loaded (StreamableMap.is_loaded), see
      * with_video_settings. The debug stats keep the last render_session's camera.
      */
@@ -259,7 +263,7 @@ export class Graphics {
      */
     set_bounce_light(bounce_light: number): void;
     /**
-     * The runner's avatar, drawn by render_free_camera, from Avatar.prepare, or undefined for a stand-in.
+     * The runner's avatar, drawn by render_free_camera and render_third_person, from Avatar.prepare, or undefined for a stand-in.
      */
     set_character(prepared?: Uint8Array | number[] | null): void;
     /**
@@ -590,6 +594,10 @@ export class StreamableMap {
      */
     next_block_session(bot: StreamableBot, session: StreamableSession, surface: Surface): MapBlockRange | undefined;
     /**
+     * Like next_block_session, for render_third_person's view.
+     */
+    next_block_third_person(bot: StreamableBot, session: StreamableSession, surface: Surface, camera: ThirdPersonCamera): MapBlockRange | undefined;
+    /**
      * What a ModelPreparer for this map is made with.
      */
     preparer_context(): Uint8Array;
@@ -692,6 +700,27 @@ export class TextureJob {
      */
     take_data(): Uint8Array;
     readonly texture_id: number;
+}
+
+/**
+ * A camera behind the runner's eyes, see Graphics.render_third_person. It looks the way the replay camera looks until
+ * it's turned, then keeps its own direction until follow.
+ */
+export class ThirdPersonCamera {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Looks the way the replay camera looks again.
+     */
+    follow(): void;
+    is_following(): boolean;
+    constructor(distance: number);
+    set_distance(distance: number): void;
+    /**
+     * Turns the view right and up by these angles in radians, moving the camera around the runner, starting from the
+     * replay camera's direction if it was following it.
+     */
+    turn(bot: StreamableBot, session: StreamableSession, right: number, up: number): void;
 }
 
 /**
@@ -866,6 +895,7 @@ export interface InitOutput {
     readonly __wbg_streamablesession_free: (a: number, b: number) => void;
     readonly __wbg_surface_free: (a: number, b: number) => void;
     readonly __wbg_texturejob_free: (a: number, b: number) => void;
+    readonly __wbg_thirdpersoncamera_free: (a: number, b: number) => void;
     readonly __wbg_transcodedtexture_free: (a: number, b: number) => void;
     readonly __wbg_vector3_free: (a: number, b: number) => void;
     readonly avatar_add_texture: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -913,6 +943,7 @@ export interface InitOutput {
     readonly graphics_render_free_camera: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graphics_render_head: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_session: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly graphics_render_third_person: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graphics_render_video_frame: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_set_alpha_to_coverage: (a: number, b: number) => void;
     readonly graphics_set_bounce_light: (a: number, b: number) => void;
@@ -970,6 +1001,7 @@ export interface InitOutput {
     readonly streamablemap_next_block_free_camera: (a: number, b: number, c: number, d: number) => number;
     readonly streamablemap_next_block_head_throttled: (a: number, b: number, c: number, d: number) => number;
     readonly streamablemap_next_block_session: (a: number, b: number, c: number, d: number) => number;
+    readonly streamablemap_next_block_third_person: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly streamablemap_preparer_context: (a: number, b: number) => void;
     readonly streamablemap_promote_ready_assets: (a: number, b: number) => void;
     readonly streamablemap_stats: (a: number) => number;
@@ -995,6 +1027,11 @@ export interface InitOutput {
     readonly surface_resize: (a: number, b: number, c: number, d: number) => void;
     readonly texturejob_take_data: (a: number, b: number) => void;
     readonly texturejob_texture_id: (a: number) => number;
+    readonly thirdpersoncamera_follow: (a: number) => void;
+    readonly thirdpersoncamera_is_following: (a: number) => number;
+    readonly thirdpersoncamera_new: (a: number) => number;
+    readonly thirdpersoncamera_set_distance: (a: number, b: number) => void;
+    readonly thirdpersoncamera_turn: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly transcode_texture: (a: number, b: number, c: number, d: number) => number;
     readonly transcodedtexture_coverage_alpha: (a: number) => number;
     readonly transcodedtexture_format: (a: number) => number;
@@ -1004,14 +1041,14 @@ export interface InitOutput {
     readonly transcodedtexture_take_data: (a: number, b: number) => void;
     readonly transcodedtexture_texture_id: (a: number) => number;
     readonly transcodedtexture_width: (a: number) => number;
-    readonly __wasm_bindgen_func_elem_2227: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2227_210: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2227_212: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2227_213: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3583: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3600: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2232: (a: number, b: number, c: any) => void;
-    readonly __wasm_bindgen_func_elem_2232_211: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2244: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2244_217: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2244_219: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2244_220: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3600: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3617: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2249: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2249_218: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

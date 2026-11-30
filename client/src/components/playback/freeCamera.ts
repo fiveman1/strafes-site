@@ -68,8 +68,8 @@ export class FreeCameraController {
             }
         };
         const onWheel = (event: WheelEvent) => {
-            const player = this.player();
-            if (!this.camera || !player || !(event.target instanceof Node) || !player.contains(event.target)) return;
+            // only while the mouse is locked, so the settings menu and the rest of the page scroll as usual otherwise
+            if (!this.camera || document.pointerLockElement !== this.player()) return;
             event.preventDefault();
             if (event.deltaY === 0) return;
             const factor = event.deltaY < 0 ? SCROLL_STEP : 1 / SCROLL_STEP;
@@ -105,8 +105,8 @@ export class FreeCameraController {
         this.camera = new FreeCamera(replay.bot, replay.session);
         this.session = replay.session;
         this.lastFrame = undefined;
-        this.lockMouse();
         this.onChange(this.speed);
+        this.lockMouse();
     }
 
     /** Locks the mouse to the player again after Esc let it go. */
@@ -118,13 +118,14 @@ export class FreeCameraController {
         }
     }
 
-    stop() {
+    /** Turns the camera off; keepMouse leaves the mouse locked for the other camera. */
+    stop(keepMouse = false) {
         if (!this.camera) return;
         this.camera.free();
         this.camera = undefined;
         this.session = undefined;
         this.held.clear();
-        if (document.pointerLockElement && document.pointerLockElement === this.player()) {
+        if (!keepMouse && document.pointerLockElement && document.pointerLockElement === this.player()) {
             document.exitPointerLock();
         }
         this.onChange(undefined);
