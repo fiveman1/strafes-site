@@ -2,6 +2,27 @@
 /* eslint-disable */
 
 /**
+ * A player's avatar from Roblox's 3D thumbnail, to draw at the runner, see Graphics.set_character.
+ */
+export class Avatar {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * A PNG texture, by the name the MTL gives it (its hash).
+     */
+    add_texture(name: string, png: Uint8Array | number[]): void;
+    /**
+     * The thumbnail's OBJ and MTL files, as text.
+     */
+    constructor(obj: string, mtl: string);
+    /**
+     * The avatar ready for Graphics.set_character, as bytes. This is the slow part, and it needs no Graphics, so it
+     * can run in a web worker.
+     */
+    prepare(): Uint8Array;
+}
+
+/**
  * A completed download request.
  */
 export class BotBlockData {
@@ -216,9 +237,10 @@ export class Graphics {
     new_frame_blend(surface: Surface): FrameBlend;
     new_surface(canvas: HTMLCanvasElement): Surface;
     /**
-     * Like render_session, but looking from the free camera instead of the replay camera.
+     * Like render_session, but looking from the free camera instead of the replay camera, with the runner's avatar
+     * drawn where the runner is, once set_character has one.
      */
-    render_free_camera(surface: Surface, map: StreamableMap, session: StreamableSession, camera: FreeCamera): void;
+    render_free_camera(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession, camera: FreeCamera): void;
     render_head(surface: Surface, map: StreamableMap, bot: StreamableBot, head: StreamableHead): void;
     render_session(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
     /**
@@ -236,6 +258,10 @@ export class Graphics {
      * set_graphics_quality resets it to 1.
      */
     set_bounce_light(bounce_light: number): void;
+    /**
+     * The runner's avatar, drawn by render_free_camera, from Avatar.prepare, or undefined for a stand-in.
+     */
+    set_character(prepared?: Uint8Array | number[] | null): void;
     /**
      * Use a preset's settings, replacing any set one by one like the light distance. The default is Medium.
      * Only High uses 4x anti-aliasing, darkens corners with ambient occlusion and has water mirror what's on screen.
@@ -740,6 +766,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_avatar_free: (a: number, b: number) => void;
     readonly __wbg_botblockdata_free: (a: number, b: number) => void;
     readonly __wbg_botblockrange_free: (a: number, b: number) => void;
     readonly __wbg_botdownloader_free: (a: number, b: number) => void;
@@ -841,6 +868,9 @@ export interface InitOutput {
     readonly __wbg_texturejob_free: (a: number, b: number) => void;
     readonly __wbg_transcodedtexture_free: (a: number, b: number) => void;
     readonly __wbg_vector3_free: (a: number, b: number) => void;
+    readonly avatar_add_texture: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly avatar_new: (a: number, b: number, c: number, d: number) => number;
+    readonly avatar_prepare: (a: number, b: number) => void;
     readonly botblockrange_range: (a: number) => number;
     readonly botdownloader_download_bot_block_range: (a: number, b: number) => any;
     readonly botdownloader_get_complete_bot: (a: number) => any;
@@ -880,12 +910,13 @@ export interface InitOutput {
     readonly graphics_light_distance: (a: number) => number;
     readonly graphics_new_frame_blend: (a: number, b: number) => number;
     readonly graphics_new_surface: (a: number, b: number, c: any) => void;
-    readonly graphics_render_free_camera: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly graphics_render_free_camera: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graphics_render_head: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_session: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_video_frame: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_set_alpha_to_coverage: (a: number, b: number) => void;
     readonly graphics_set_bounce_light: (a: number, b: number) => void;
+    readonly graphics_set_character: (a: number, b: number, c: number, d: number) => void;
     readonly graphics_set_graphics_quality: (a: number, b: number) => void;
     readonly graphics_set_light_distance: (a: number, b: number) => void;
     readonly graphics_set_sky_occlusion: (a: number, b: number) => void;
@@ -973,14 +1004,14 @@ export interface InitOutput {
     readonly transcodedtexture_take_data: (a: number, b: number) => void;
     readonly transcodedtexture_texture_id: (a: number) => number;
     readonly transcodedtexture_width: (a: number) => number;
-    readonly __wasm_bindgen_func_elem_2073: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2073_206: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2073_208: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2073_209: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3429: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3446: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2078: (a: number, b: number, c: any) => void;
-    readonly __wasm_bindgen_func_elem_2078_207: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2214: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2214_210: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2214_212: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2214_213: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3570: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3587: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2219: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2219_211: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
@@ -989,8 +1020,8 @@ export interface InitOutput {
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_export6: (a: number, b: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
-    readonly __wbindgen_export7: (a: number, b: number) => void;
-    readonly __wbindgen_export8: (a: number) => void;
+    readonly __wbindgen_export7: (a: number) => void;
+    readonly __wbindgen_export8: (a: number, b: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

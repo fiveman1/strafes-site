@@ -97,6 +97,8 @@ interface PlaybackOverlayProps {
     onFreeCameraClick?: () => void
     /** The free camera's base speed while it's on */
     freeCameraSpeed?: number
+    /** See FreeCameraHelp */
+    avatarStatus?: string
 }
 
 /** Gap between the settings menu and the top of the player, in pixels. */
@@ -116,7 +118,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
         onSetPlayback, onSetPause, onFullscreen, onSeek, onReset, onSetSpeed, speedTextRef, jhudRef,
         playerWidth, playerHeight, inputContainerRef, loading, errorReplay, diffTimeTextRef, diffSpeedTextRef, allowDiff,
         thumbCanvasRef, setThumbTime, showThumb, thumbEnabled, debugInfo, fpsTextRef, frameStatsTextRef, setShowingThumb,
-        graphicsSettings, graphicsLevel, commentMarkers, onFreeCameraClick, freeCameraSpeed } = props;
+        graphicsSettings, graphicsLevel, commentMarkers, onFreeCameraClick, freeCameraSpeed, avatarStatus } = props;
     const onOpenVideo = playerWidth >= VIDEO_BUTTON_MIN_PLAYER_WIDTH ? props.onOpenVideo : undefined;
 
     const [ isHovering, setIsHovering ] = useState(false);
@@ -582,7 +584,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
                     // Below the download progress and debug info, which share the top left corner
                     top={8 + (leftHudHeight > 0 ? leftHudHeight * +debugHudScale + 6 : 0)} />}
                 {freeCameraSpeed !== undefined && showFreeCameraHelp && !errorReplay &&
-                <FreeCameraHelp speed={freeCameraSpeed} hudScale={hudScale} />}
+                <FreeCameraHelp speed={freeCameraSpeed} hudScale={hudScale} avatarStatus={avatarStatus} />}
                 <Box
                     ref={jhudRef}
                     style={{ transform: `translate(-50%) scale(${hudScale})` }}

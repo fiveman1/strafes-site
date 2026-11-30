@@ -1,6 +1,87 @@
 /* @ts-self-types="./strafesnet_roblox_bot_player_wasm_module.d.ts" */
 
 /**
+ * A player's avatar from Roblox's 3D thumbnail, to draw at the runner, see Graphics.set_character.
+ */
+export class Avatar {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        AvatarFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_avatar_free(ptr, 0);
+    }
+    /**
+     * A PNG texture, by the name the MTL gives it (its hash).
+     * @param {string} name
+     * @param {Uint8Array | number[]} png
+     */
+    add_texture(name, png) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(png, wasm.__wbindgen_export);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_export3(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_export3(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        wasm.avatar_add_texture(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * The thumbnail's OBJ and MTL files, as text.
+     * @param {string} obj
+     * @param {string} mtl
+     */
+    constructor(obj, mtl) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(obj, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(mtl, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_export3(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_export3(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.avatar_new(ptr0, len0, ptr1, len1);
+        this.__wbg_ptr = ret;
+        AvatarFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * The avatar ready for Graphics.set_character, as bytes. This is the slow part, and it needs no Graphics, so it
+     * can run in a web worker.
+     * @returns {Uint8Array}
+     */
+    prepare() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.avatar_prepare(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeFromExternrefTable0(r2);
+            }
+            var v1 = getArrayU8FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export3(r0, r1 * 1, 1);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) Avatar.prototype[Symbol.dispose] = Avatar.prototype.free;
+
+/**
  * A completed download request.
  */
 export class BotBlockData {
@@ -805,18 +886,21 @@ export class Graphics {
         }
     }
     /**
-     * Like render_session, but looking from the free camera instead of the replay camera.
+     * Like render_session, but looking from the free camera instead of the replay camera, with the runner's avatar
+     * drawn where the runner is, once set_character has one.
      * @param {Surface} surface
      * @param {StreamableMap} map
+     * @param {StreamableBot} bot
      * @param {StreamableSession} session
      * @param {FreeCamera} camera
      */
-    render_free_camera(surface, map, session, camera) {
+    render_free_camera(surface, map, bot, session, camera) {
         _assertClass(surface, Surface);
         _assertClass(map, StreamableMap);
+        _assertClass(bot, StreamableBot);
         _assertClass(session, StreamableSession);
         _assertClass(camera, FreeCamera);
-        wasm.graphics_render_free_camera(this.__wbg_ptr, surface.__wbg_ptr, map.__wbg_ptr, session.__wbg_ptr, camera.__wbg_ptr);
+        wasm.graphics_render_free_camera(this.__wbg_ptr, surface.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr, camera.__wbg_ptr);
     }
     /**
      * @param {Surface} surface
@@ -874,6 +958,25 @@ export class Graphics {
      */
     set_bounce_light(bounce_light) {
         wasm.graphics_set_bounce_light(this.__wbg_ptr, bounce_light);
+    }
+    /**
+     * The runner's avatar, drawn by render_free_camera, from Avatar.prepare, or undefined for a stand-in.
+     * @param {Uint8Array | number[] | null} [prepared]
+     */
+    set_character(prepared) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            var ptr0 = isLikeNone(prepared) ? 0 : passArray8ToWasm0(prepared, wasm.__wbindgen_export);
+            var len0 = WASM_VECTOR_LEN;
+            wasm.graphics_set_character(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeFromExternrefTable0(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
     }
     /**
      * Use a preset's settings, replacing any set one by one like the light distance. The default is Medium.
@@ -3263,7 +3366,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_3446(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_3587(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -4046,38 +4149,38 @@ function __wbg_get_imports() {
             arg0.writeTexture(arg1, getArrayU8FromWasm0(arg2, arg3), arg4, arg5);
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 320, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3429);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 366, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3570);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 258, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2073);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 304, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2214);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDeviceLostInfo")], shim_idx: 262, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2078);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDeviceLostInfo")], shim_idx: 308, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2219);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPURenderPipeline")], shim_idx: 258, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2073_206);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPURenderPipeline")], shim_idx: 304, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2214_210);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 262, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2078_207);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 308, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2219_211);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 258, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2073_208);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 304, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2214_212);
             return ret;
         },
         __wbindgen_generic_0000000000000007: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 258, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2073_209);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 304, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2214_213);
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0) {
@@ -4110,22 +4213,22 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_2078(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_2078(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_2219(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_2219(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2078_207(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_2078_207(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_2219_211(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_2219_211(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_3446(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_3446(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_3587(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_3587(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_3429(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_3570(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_3429(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_3570(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4136,10 +4239,10 @@ function __wasm_bindgen_func_elem_3429(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2073(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2214(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2073(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2214(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4150,10 +4253,10 @@ function __wasm_bindgen_func_elem_2073(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2073_206(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2214_210(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2073_206(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2214_210(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4164,10 +4267,10 @@ function __wasm_bindgen_func_elem_2073_206(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2073_208(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2214_212(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2073_208(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2214_212(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4178,10 +4281,10 @@ function __wasm_bindgen_func_elem_2073_208(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2073_209(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2214_213(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2073_209(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2214_213(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4284,6 +4387,9 @@ const __wbindgen_enum_GpuVertexStepMode = ["vertex", "instance"];
 
 
 const __wbindgen_enum_RequestCache = ["default", "no-store", "reload", "no-cache", "force-cache", "only-if-cached"];
+const AvatarFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_avatar_free(ptr, 1));
 const BotBlockDataFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_botblockdata_free(ptr, 1));
@@ -4464,7 +4570,7 @@ function getArrayJsValueFromWasm0(ptr, len) {
     for (let i = ptr; i < ptr + 4 * len; i += 4) {
         result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
     }
-    wasm.__wbindgen_export7(ptr, len);
+    wasm.__wbindgen_export8(ptr, len);
     return result;
 }
 
@@ -4612,7 +4718,7 @@ function passStringToWasm0(arg, malloc, realloc) {
 
 function takeFromExternrefTable0(idx) {
     const value = wasm.__wbindgen_externrefs.get(idx);
-    wasm.__wbindgen_export8(idx);
+    wasm.__wbindgen_export7(idx);
     return value;
 }
 

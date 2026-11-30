@@ -19,10 +19,12 @@ interface FreeCameraHelpProps {
     speed: number
     /** Scale of the other HUD elements, so this one matches */
     hudScale: string
+    /** Why the runner is drawn as a stand-in, while it is */
+    avatarStatus?: string
 }
 
 /** The free camera's label and controls, drawn over the player while it's on */
-function FreeCameraHelp({ speed, hudScale }: FreeCameraHelpProps) {
+function FreeCameraHelp({ speed, hudScale, avatarStatus }: FreeCameraHelpProps) {
     return (
         <>
             <Typography
@@ -32,6 +34,9 @@ function FreeCameraHelp({ speed, hudScale }: FreeCameraHelpProps) {
                     top: 8,
                     left: "50%",
                     transform: "translateX(-50%)",
+                    width: "max-content",
+                    maxWidth: "90%",
+                    textAlign: "center",
                     px: 1,
                     borderRadius: 1,
                     bgcolor: "#00000080",
@@ -41,6 +46,8 @@ function FreeCameraHelp({ speed, hudScale }: FreeCameraHelpProps) {
                     userSelect: "none"
                 }}>
                 Free camera
+                {avatarStatus &&
+                <Box component="span" sx={{ display: "block", whiteSpace: "normal", opacity: 0.8 }}>{avatarStatus}</Box>}
             </Typography>
             <Box
                 style={{ transform: `scale(${hudScale})` }}

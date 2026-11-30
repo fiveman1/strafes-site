@@ -34,6 +34,7 @@ import { LinksClient } from "./links/db.js";
 import { createLinkPageRouter, createLinksApiRouter } from "./links/routes.js";
 import { createLegacyRouter } from "./links/legacy.js";
 import { apiErrorHandler } from "./links/middleware.js";
+import { getAvatarFiles } from "./avatars.js";
 
 // Log instead of crashing the whole server when a stray promise rejects
 process.on("unhandledRejection", (reason) => {
@@ -282,6 +283,32 @@ app.get("/api/user/:id", rateLimiterMiddleware(4), cache("5 minutes"), async (re
     }
 
     res.status(200).json(user);
+});
+
+// the runner's avatar for the replay player's free camera, see getAvatarFiles
+app.get("/api/avatar/:id", rateLimiterMiddleware(2), cache("1 hour"), async (req, res) => {
+    const [error, result] = await validators.idValidator.tryValidate(req.params);
+    if (error) {
+        res.status(400).json({ error: error instanceof errors.E_VALIDATION_ERROR ? error.messages : "Invalid input" });
+        return;
+    }
+
+    const files = await getAvatarFiles(result.id);
+    if (files instanceof UpstreamFailure) {
+        sendUpstreamError(res, files);
+        return;
+    }
+    if (files === null) {
+        res.status(404).json({ error: "Not found" });
+        return;
+    }
+    if (files === "pending") {
+        // not cached, so asking again later can find it
+        res.status(202).json({ pending: true });
+        return;
+    }
+
+    res.status(200).json(files);
 });
 
 const userRankValidator = vine.create({

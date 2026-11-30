@@ -36,6 +36,7 @@ import { AutoGraphicsTuner, canvasPixelRatio, GraphicsLevel, guessGraphicsLevel,
 import { canRecordVideo } from "./playback/videoRecorder";
 import VideoPanel, { RecordingSources } from "./playback/VideoPanel";
 import { FreeCameraController } from "./playback/freeCamera";
+import { loadAvatar } from "./playback/avatar";
 
 /** The largest player that fits in width x height, with its aspect ratio kept within the allowed range */
 function getPlayerSize(width: number, height: number, fullscreen: boolean) {
@@ -248,6 +249,10 @@ function updateDiffDisplay(diffTimeElement: HTMLElement, diffSpeedElement: HTMLE
 interface Freeable {
     free(): void
 }
+
+/** How many times to ask for an avatar Roblox is still making, this far apart */
+const AVATAR_TRIES = 20;
+const AVATAR_RETRY_MS = 3000;
 
 function releaseRefs(refs: React.RefObject<Freeable | null>[]) {
     for (const ref of refs) {
@@ -515,6 +520,57 @@ function Replays() {
         setFreeCameraSpeed,
     );
     useEffect(() => freeCameraRef.current?.attach(), []);
+    // The runner's avatar, which the free camera shows: loaded the first time it's turned on in a replay, with a stand-in
+    // drawn until then. The frame loop hands it to the graphics, which are shared with earlier replays, so it starts out
+    // replacing theirs with the stand-in.
+    const pendingAvatarRef = useRef<{ prepared: Uint8Array | undefined } | null>({ prepared: undefined });
+    const avatarUserRef = useRef<number | undefined>(undefined);
+    const avatarRetryRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+    // why the stand-in is showing, while it is
+    const [ avatarStatus, setAvatarStatus ] = useState<string>();
+    const freeCameraOn = freeCameraSpeed !== undefined;
+    const runnerId = replay?.userId;
+    useEffect(() => {
+        if (!freeCameraOn || runnerId === undefined || avatarUserRef.current === runnerId) return;
+        avatarUserRef.current = runnerId;
+        setAvatarStatus("Loading the runner's avatar");
+        let tries = 0;
+        const tryLoad = () => loadAvatar(runnerId).then(result => {
+            if (avatarUserRef.current !== runnerId) return;
+            switch (result.status) {
+                case "ready":
+                    pendingAvatarRef.current = { prepared: result.prepared };
+                    setAvatarStatus(undefined);
+                    break;
+                case "pending":
+                    tries++;
+                    if (tries < AVATAR_TRIES) {
+                        setAvatarStatus("Waiting for Roblox to make the runner's avatar");
+                        avatarRetryRef.current = setTimeout(tryLoad, AVATAR_RETRY_MS);
+                    }
+                    else {
+                        setAvatarStatus("Roblox hasn't made the runner's avatar yet");
+                        // turning the free camera on again tries again
+                        avatarUserRef.current = undefined;
+                    }
+                    break;
+                case "none":
+                    setAvatarStatus("Roblox has no avatar for the runner");
+                    break;
+                case "failed":
+                    setAvatarStatus(`Couldn't load the runner's avatar: ${result.reason}`);
+                    avatarUserRef.current = undefined;
+                    break;
+            }
+        });
+        tryLoad();
+    }, [freeCameraOn, runnerId]);
+    useEffect(() => () => {
+        avatarUserRef.current = undefined;
+        clearTimeout(avatarRetryRef.current);
+        pendingAvatarRef.current = { prepared: undefined };
+        setAvatarStatus(undefined);
+    }, [runnerId]);
     const diffPlaybackRef = useRef<CompleteHead>(null);
 
     const animTimer = useRef(0);
@@ -943,9 +999,20 @@ function Replays() {
                     map.promote_ready_assets(graphics);
                     const renderStart = performance.now();
                     const freeCamera = freeCameraRef.current?.cameraFor(playback);
+                    const pendingAvatar = pendingAvatarRef.current;
+                    if (pendingAvatar) {
+                        pendingAvatarRef.current = null;
+                        try {
+                            graphics.set_character(pendingAvatar.prepared);
+                        }
+                        catch (err) {
+                            console.warn("Couldn't load the runner's avatar", err);
+                            setAvatarStatus(`Couldn't load the runner's avatar: ${err}`);
+                        }
+                    }
                     if (freeCamera) {
                         freeCameraRef.current?.step(timeMs);
-                        graphics.render_free_camera(surface, map, playback, freeCamera);
+                        graphics.render_free_camera(surface, map, bot, playback, freeCamera);
                     }
                     else {
                         graphics.render_session(surface, map, bot, playback);
@@ -1351,6 +1418,7 @@ function Replays() {
                                     onOpenVideo={graphicsReady && !error && canRecordVideo() ? onOpenVideo : undefined}
                                     onFreeCameraClick={freeCameraSpeed !== undefined ? onFreeCameraClick : undefined}
                                     freeCameraSpeed={freeCameraSpeed}
+                                    avatarStatus={avatarStatus}
                                 />
                             </Box>
                             {(loading && !error && !videoOpen) &&
