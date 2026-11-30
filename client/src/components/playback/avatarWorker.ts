@@ -1,6 +1,6 @@
 // Fetches and prepares the runner's avatar off the main thread. See avatar.ts.
 import init from "../../wasm/strafesnet_roblox_bot_player_wasm_module";
-import { prepareAvatar } from "./avatarPrepare";
+import { AvatarResult, prepareAvatar } from "./avatarPrepare";
 import type { AvatarRequest, AvatarResponse, AvatarWorkerInit } from "./avatar";
 
 // Loads the compiled module the page sends; requests wait for it
@@ -13,8 +13,15 @@ addEventListener("message", async (event: MessageEvent<AvatarWorkerInit | Avatar
         return;
     }
     const { id, userId } = event.data;
-    await ready;
-    const result = await prepareAvatar(userId);
+    let result: AvatarResult;
+    try {
+        await ready;
+        result = await prepareAvatar(userId);
+    }
+    catch (err) {
+        // the player module didn't load here; prepareAvatar catches everything else
+        result = { status: "failed", reason: err instanceof Error ? err.message : String(err) };
+    }
     const response: AvatarResponse = { id, result };
     // prepare copies out of wasm memory into its own buffer, so it can be moved
     postMessage(response, { transfer: result.status === "ready" ? [result.prepared.buffer as ArrayBuffer] : [] });

@@ -17,6 +17,16 @@ let worker: Worker | null | undefined;
 let nextId = 0;
 const pending = new Map<number, { userId: number, resolve: (result: AvatarResult) => void }>();
 
+/** Stops the worker for good, and does what it was doing here instead */
+function stopWorker() {
+    worker?.terminate();
+    worker = null;
+    for (const [id, { userId, resolve }] of pending) {
+        pending.delete(id);
+        prepareAvatar(userId).then(resolve);
+    }
+}
+
 /** The page's avatar worker, made the first time it's needed, or null when it can't run */
 function avatarWorker(): Worker | null {
     if (worker !== undefined) return worker;
@@ -34,18 +44,15 @@ function avatarWorker(): Worker | null {
     });
     worker.addEventListener("error", (event) => {
         console.error("The avatar worker failed, preparing avatars on the main thread instead", event);
-        worker?.terminate();
-        worker = null;
-        // what it was doing is done here instead
-        for (const [id, { userId, resolve }] of pending) {
-            pending.delete(id);
-            prepareAvatar(userId).then(resolve);
-        }
+        stopWorker();
     });
     compiledWasm().then(module => {
         const init: AvatarWorkerInit = { module };
         worker?.postMessage(init);
-    }).catch(err => console.error("Couldn't load the player module for the avatar worker", err));
+    }).catch(err => {
+        console.error("Couldn't load the player module for the avatar worker, preparing avatars on the main thread instead", err);
+        stopWorker();
+    });
     return worker;
 }
 
