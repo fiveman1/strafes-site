@@ -187,7 +187,7 @@ export class Graphics {
      */
     add_video_sample(surface: Surface, blend: FrameBlend, map: StreamableMap, bot: StreamableBot, session: StreamableSession, weight: number, first: boolean): void;
     /**
-     * The last render_session's camera as a render-snfm view, as one line, or undefined before one.
+     * The last render_session's camera as a view like render-snfm takes, as one line, or undefined before one.
      */
     camera_stats(): string | undefined;
     /**

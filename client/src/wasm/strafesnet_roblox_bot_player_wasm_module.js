@@ -684,7 +684,7 @@ export class Graphics {
         wasm.graphics_add_video_sample(this.__wbg_ptr, surface.__wbg_ptr, blend.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr, weight, first);
     }
     /**
-     * The last render_session's camera as a render-snfm view, as one line, or undefined before one.
+     * The last render_session's camera as a view like render-snfm takes, as one line, or undefined before one.
      * @returns {string | undefined}
      */
     camera_stats() {
