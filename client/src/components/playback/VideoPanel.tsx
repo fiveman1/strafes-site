@@ -16,7 +16,7 @@ import { CompleteBot, Graphics, StreamableBot, StreamableMap } from "../../wasm/
 import { formatBytes } from "./downloadStats";
 import { GRAPHICS_LEVELS, GraphicsLevel } from "./graphicsSettings";
 import { DIFF_BAD_COLOR, DIFF_GOOD_COLOR } from "./videoHud";
-import { canEncodeSettings, CODEC_NAMES, DEFAULT_VIDEO_SETTINGS, MAX_BLUR_SAMPLES, MIN_BLUR_SAMPLES, endHold, RecordedVideo, recordVideo, RecordingProgress, VIDEO_RESOLUTIONS, VideoCodec, VideoFrameRate, VideoQuality, VideoResolution, VideoSettings } from "./videoRecorder";
+import { canEncodeSettings, CODEC_NAMES, DEFAULT_VIDEO_SETTINGS, MAX_BLUR_SAMPLES, MAX_BLUR_STRENGTH, MIN_BLUR_SAMPLES, MIN_BLUR_STRENGTH, endHold, RecordedVideo, recordVideo, RecordingProgress, VIDEO_RESOLUTIONS, VideoCodec, VideoFrameRate, VideoQuality, VideoResolution, VideoSettings } from "./videoRecorder";
 
 const SETTINGS_KEY = "player_videoSettings";
 /** Width of the settings' labels, so their options line up */
@@ -92,6 +92,9 @@ function readSettings(): VideoSettings {
             blurSamples: Number.isInteger(stored.blurSamples) && stored.blurSamples >= MIN_BLUR_SAMPLES && stored.blurSamples <= MAX_BLUR_SAMPLES
                 ? stored.blurSamples
                 : DEFAULT_VIDEO_SETTINGS.blurSamples,
+            blurStrength: Number.isInteger(stored.blurStrength) && stored.blurStrength >= MIN_BLUR_STRENGTH && stored.blurStrength <= MAX_BLUR_STRENGTH
+                ? stored.blurStrength
+                : DEFAULT_VIDEO_SETTINGS.blurStrength,
             hud: Object.fromEntries(Object.entries(DEFAULT_VIDEO_SETTINGS.hud).map(([key, value]) =>
                 [key, typeof stored.hud?.[key] === "boolean" ? stored.hud[key] : value]
             )) as VideoSettings["hud"]
@@ -137,23 +140,31 @@ interface ButtonRowProps {
     children: React.ReactNode
 }
 
+/** A setting's name at the start of its row, with an optional info tooltip. */
+function RowLabel(props: { label: string, info?: string }) {
+    const { label, info } = props;
+    return (
+        <Typography variant="subtitle2" sx={{ width: LABEL_WIDTH, flexShrink: 0, display: "flex", alignItems: "center" }}>
+            {label}
+            {info &&
+            <Tooltip
+                title={info}
+                enterTouchDelay={0}
+                // inside the player, which may be fullscreen
+                slotProps={{ popper: { disablePortal: true } }}>
+                <InfoOutlinedIcon aria-label={info} tabIndex={0} sx={{ fontSize: "16px", ml: 0.5, opacity: 0.7 }} />
+            </Tooltip>}
+        </Typography>
+    );
+}
+
 /** A labeled row of buttons, highlighted with the "active" class, like the graphics presets in the settings menu. */
 function ButtonRow(props: ButtonRowProps) {
     const { label, info, children } = props;
     const theme = useTheme();
     return (
         <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.75 }}>
-            <Typography variant="subtitle2" sx={{ width: LABEL_WIDTH, display: "flex", alignItems: "center" }}>
-                {label}
-                {info &&
-                <Tooltip
-                    title={info}
-                    enterTouchDelay={0}
-                    // inside the player, which may be fullscreen
-                    slotProps={{ popper: { disablePortal: true } }}>
-                    <InfoOutlinedIcon aria-label={info} tabIndex={0} sx={{ fontSize: "16px", ml: 0.5, opacity: 0.7 }} />
-                </Tooltip>}
-            </Typography>
+            <RowLabel label={label} info={info} />
             <Box
                 sx={{
                     display: "flex",
@@ -497,6 +508,23 @@ function VideoPanel(props: VideoPanelProps) {
                             </Typography>
                         </>}
                     </Box>
+                    {settings.motionBlur &&
+                    <Box sx={{ display: "flex", alignItems: "center", columnGap: 0.75 }}>
+                        <RowLabel label="Blur strength" info="How much of the time between frames each frame's blur covers" />
+                        <Box sx={{ flex: 1, minWidth: "80px", height: 0, display: "flex", alignItems: "center" }}>
+                            <Slider
+                                size="small"
+                                aria-label="Motion blur strength"
+                                min={MIN_BLUR_STRENGTH}
+                                max={MAX_BLUR_STRENGTH}
+                                step={5}
+                                value={settings.blurStrength}
+                                onChange={(_, value) => setSettings({ blurStrength: value })} />
+                        </Box>
+                        <Typography variant="body2" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+                            {settings.blurStrength}% <Box component="span" sx={{ opacity: 0.7 }}>of a frame</Box>
+                        </Typography>
+                    </Box>}
                     <Typography variant="caption" sx={{ mb: -0.75, opacity: 0.7, fontWeight: "bold", letterSpacing: "0.08em" }}>
                         HUD
                     </Typography>

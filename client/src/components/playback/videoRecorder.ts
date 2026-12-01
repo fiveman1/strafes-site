@@ -23,8 +23,10 @@ export interface VideoSettings {
     codec: VideoCodec
     graphics: GraphicsLevel
     motionBlur: boolean
-    /** How many frames each video frame averages with motion blur, BLUR_SAMPLE_SECONDS apart */
+    /** How many frames each video frame averages with motion blur, spread evenly over blurStrength */
     blurSamples: number
+    /** Percent of the time between frames that motion blur covers, like a camera's shutter time */
+    blurStrength: number
     hud: VideoHudSettings
 }
 
@@ -37,14 +39,14 @@ export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
     graphics: "high",
     motionBlur: false,
     blurSamples: 8,
+    blurStrength: 50,
     hud: { speed: true, checkpoints: true, checkpointSpeed: true, finish: false }
 };
 
 export const MIN_BLUR_SAMPLES = 2;
-/** At 60 fps, as many as fit between two frames */
 export const MAX_BLUR_SAMPLES = 16;
-/** Time between motion blur's samples, so more samples make longer streaks */
-const BLUR_SAMPLE_SECONDS = 1 / 960;
+export const MIN_BLUR_STRENGTH = 10;
+export const MAX_BLUR_STRENGTH = 100;
 
 /**
  * A quality level rather than a bitrate: it's encoded at a fixed quantizer, as many bits as each frame needs, so fast
@@ -383,6 +385,7 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
         }
 
         // each frame's blur covers the time after it, like a camera's shutter opening at the frame
+        const sampleSeconds = settings.blurStrength / 100 / fps / samples;
         let lastPreview = -Infinity;
         let lastYield = performance.now();
         for (let frame = 0; frame < frameCount; ++frame) {
@@ -390,7 +393,7 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
             const time = frame / fps;
             if (blend) {
                 for (let sample = 0; sample < samples; ++sample) {
-                    session.advance_time(bot, map, Math.min(time + (sample + 0.5) * BLUR_SAMPLE_SECONDS, duration));
+                    session.advance_time(bot, map, Math.min(time + (sample + 0.5) * sampleSeconds, duration));
                     graphics.add_video_sample(surface, blend, map, bot, session, 1 / samples, sample === 0);
                 }
                 graphics.show_blended_frame(surface, blend);
