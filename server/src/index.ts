@@ -34,6 +34,7 @@ import { LinksClient } from "./links/db.js";
 import { createLinkPageRouter, createLinksApiRouter } from "./links/routes.js";
 import { createLegacyRouter } from "./links/legacy.js";
 import { apiErrorHandler } from "./links/middleware.js";
+import { getAccessoryEffects } from "./avatarEffects.js";
 import { getAvatarFiles } from "./avatars.js";
 
 // Log instead of crashing the whole server when a stray promise rejects
@@ -309,6 +310,31 @@ app.get("/api/avatar/:id", rateLimiterMiddleware(2), cache("1 hour"), async (req
     }
 
     res.status(200).json(files);
+});
+
+// one accessory's effects, which the avatar from /api/avatar/:id listed, see getAccessoryEffects
+app.get("/api/avatar-effects/:id", rateLimiterMiddleware(0.5), async (req, res) => {
+    const [error, result] = await validators.idValidator.tryValidate(req.params);
+    if (error) {
+        res.status(400).json({ error: error instanceof errors.E_VALIDATION_ERROR ? error.messages : "Invalid input" });
+        return;
+    }
+
+    const effects = await getAccessoryEffects(String(result.id));
+    if (effects instanceof UpstreamFailure) {
+        sendUpstreamError(res, effects);
+        return;
+    }
+    if (effects === "unknown") {
+        res.status(404).json({ error: "Not found" });
+        return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    if (effects === null) {
+        res.status(204).end();
+        return;
+    }
+    res.status(200).type("application/octet-stream").send(effects);
 });
 
 const userRankValidator = vine.create({

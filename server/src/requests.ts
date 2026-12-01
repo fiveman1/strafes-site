@@ -47,6 +47,20 @@ export async function tryGetRequest(service: Service, url: string, params?: any,
     }
 }
 
+/** Like tryGetRequest, but for a file: its bytes, or null for one over maxBytes, which won't get smaller. */
+export async function tryGetBytes(service: Service, url: string, maxBytes: number, headers?: any): Promise<Buffer | null | UpstreamFailure> {
+    try {
+        const res = await axios.get(resolveUrl(url), { headers: headers, timeout: 20000, responseType: "arraybuffer", maxContentLength: maxBytes });
+        return Buffer.from(res.data);
+    }
+    catch (err) {
+        if (axios.isAxiosError(err) && err.message.startsWith("maxContentLength")) {
+            return null;
+        }
+        return onRequestError(service, err);
+    }
+}
+
 /** Like tryGetRequest, but a POST. */
 export async function tryPostRequest(service: Service, url: string, params?: any): Promise<AxiosResponse | null | UpstreamFailure> {
     try {

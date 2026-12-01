@@ -15,6 +15,8 @@ interface AvatarFiles {
     obj: string,
     mtl: string,
     textures: Record<string, string>,
+    /** accessories that could carry effects, see fetchEffects; missing from responses cached before there were any */
+    accessories?: string[],
 }
 
 /** A file's bytes, unzipped: Roblox's CDN sends some of them gzipped without saying so. */
@@ -29,6 +31,26 @@ async function fetchFile(url: string): Promise<Uint8Array> {
     }
     const unzipped = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
     return new Uint8Array(await new Response(unzipped).arrayBuffer());
+}
+
+/**
+ * How long the avatar waits for its accessories' effects. The first request for an accessory has the server download
+ * its files from Roblox; ones that take longer are left out this time, and are ready on the server the next.
+ */
+const EFFECTS_TIMEOUT_MS = 4000;
+
+/**
+ * An accessory's particle effects, which the thumbnail leaves out, or undefined when it has none or they couldn't be
+ * fetched in time, since the avatar draws fine without them.
+ */
+async function fetchEffects(accessory: string): Promise<Uint8Array | undefined> {
+    try {
+        const res = await fetch(`/api/avatar-effects/${accessory}`, { signal: AbortSignal.timeout(EFFECTS_TIMEOUT_MS) });
+        return res.status === 200 ? new Uint8Array(await res.arrayBuffer()) : undefined;
+    }
+    catch {
+        return undefined;
+    }
 }
 
 /** The player's avatar as Roblox's 3D thumbnail has it, ready for Graphics.set_character. */
@@ -47,15 +69,26 @@ export async function prepareAvatar(userId: number): Promise<AvatarResult> {
         }
         const files: AvatarFiles = await res.json();
         const names = Object.keys(files.textures);
+        const effectsFetched = Promise.all((files.accessories ?? []).map(fetchEffects));
         const [obj, mtl, ...textures] = await Promise.all([
             fetchFile(files.obj),
             fetchFile(files.mtl),
             ...names.map(name => fetchFile(files.textures[name])),
         ]);
+        const effects = await effectsFetched;
         const decoder = new TextDecoder();
         const avatar = new Avatar(decoder.decode(obj), decoder.decode(mtl));
         try {
             names.forEach((name, i) => avatar.add_texture(name, textures[i]));
+            for (const accessory of effects) {
+                if (accessory === undefined) continue;
+                try {
+                    avatar.add_effects(accessory);
+                }
+                catch (err) {
+                    console.error("Couldn't read an accessory's effects", err);
+                }
+            }
             return { status: "ready", prepared: avatar.prepare() };
         }
         finally {

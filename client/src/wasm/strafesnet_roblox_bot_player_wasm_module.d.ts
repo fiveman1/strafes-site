@@ -8,6 +8,10 @@ export class Avatar {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * An accessory's effects, from the site's /api/avatar-effects.
+     */
+    add_effects(effects: Uint8Array | number[]): void;
+    /**
      * A PNG texture, by the name the MTL gives it (its hash).
      */
     add_texture(name: string, png: Uint8Array | number[]): void;
@@ -898,6 +902,7 @@ export interface InitOutput {
     readonly __wbg_thirdpersoncamera_free: (a: number, b: number) => void;
     readonly __wbg_transcodedtexture_free: (a: number, b: number) => void;
     readonly __wbg_vector3_free: (a: number, b: number) => void;
+    readonly avatar_add_effects: (a: number, b: number, c: number, d: number) => void;
     readonly avatar_add_texture: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly avatar_new: (a: number, b: number, c: number, d: number) => number;
     readonly avatar_prepare: (a: number, b: number) => void;
@@ -1041,14 +1046,14 @@ export interface InitOutput {
     readonly transcodedtexture_take_data: (a: number, b: number) => void;
     readonly transcodedtexture_texture_id: (a: number) => number;
     readonly transcodedtexture_width: (a: number) => number;
-    readonly __wasm_bindgen_func_elem_2244: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2244_217: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2244_219: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2244_220: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3600: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3617: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2249: (a: number, b: number, c: any) => void;
-    readonly __wasm_bindgen_func_elem_2249_218: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2148: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2148_218: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2148_220: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2148_221: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3504: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3521: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2153: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2153_219: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
