@@ -618,7 +618,7 @@ function Replays() {
     const pumpRef = useRef<() => void>(noop);
     const isShowingThumb = useRef(false);
     const [ videoOpen, setVideoOpen ] = useState(false);
-    // while recording a video the render loop doesn't draw, see recordVideo
+    // while recording a video or taking a screenshot the render loop doesn't draw, see recordVideo and takeScreenshot
     const recordingRef = useRef(false);
 
     // graphics presets: one picked by the player, or auto, which measures this device once and remembers the result
@@ -1295,7 +1295,7 @@ function Replays() {
     }, []);
 
     // Draws the player's view as a screenshot, or undefined while there's nothing to draw or a video is recording
-    const captureScreenshot = useCallback((settings: ScreenshotSettings) => {
+    const captureScreenshot = useCallback((settings: ScreenshotSettings, onProgress?: (fraction: number) => void) => {
         const graphics = graphicsRef.current;
         const map = mapRef.current;
         const bot = botRef.current;
@@ -1304,24 +1304,33 @@ function Replays() {
             return undefined;
         }
         const filename = screenshotFilename(replay, session.get_bot_time() - botOffset);
-        return takeScreenshot({ graphics, map, bot, session, settings }).then(blob => ({ blob, filename }));
+        recordingRef.current = true;
+        return takeScreenshot({ graphics, map, bot, session, settings, onProgress })
+            .then(png => ({ png, filename }))
+            .finally(() => {
+                recordingRef.current = false;
+            });
     }, [replay, botOffset]);
 
     // what happened to the last screenshot taken with the shortcut
     const [ screenshotNotice, setScreenshotNotice ] = useState<string>();
     const screenshotNoticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    const showScreenshotNotice = useCallback((notice: string) => {
+    // `stays` keeps it until the next one
+    const showScreenshotNotice = useCallback((notice: string, stays = false) => {
         setScreenshotNotice(notice);
         clearTimeout(screenshotNoticeTimer.current);
-        screenshotNoticeTimer.current = setTimeout(() => setScreenshotNotice(undefined), SCREENSHOT_NOTICE_MS);
+        if (!stays) {
+            screenshotNoticeTimer.current = setTimeout(() => setScreenshotNotice(undefined), SCREENSHOT_NOTICE_MS);
+        }
     }, []);
     useEffect(() => () => clearTimeout(screenshotNoticeTimer.current), []);
     const onScreenshot = useCallback(async () => {
         try {
-            const shot = captureScreenshot(readScreenshotSettings());
-            if (!shot) return;
-            const { blob, filename } = await shot;
-            downloadBlob(blob, filename);
+            const settings = readScreenshotSettings();
+            const capture = captureScreenshot(settings, fraction => showScreenshotNotice(`Taking screenshot: ${Math.floor(fraction * 100)}%`, true));
+            if (!capture) return;
+            const { png, filename } = await capture;
+            downloadBlob(png, filename);
             showScreenshotNotice("Screenshot saved");
         }
         catch (err) {

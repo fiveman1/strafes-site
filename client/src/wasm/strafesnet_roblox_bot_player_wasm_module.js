@@ -765,6 +765,44 @@ export class Graphics {
         wasm.__wbg_graphics_free(ptr, 0);
     }
     /**
+     * Adds the frames added to the blend's group into the blend at this weight, see add_screenshot_sample. `first`
+     * starts a new blend.
+     * @param {FrameBlend} blend
+     * @param {number} weight
+     * @param {boolean} first
+     */
+    add_blend_group(blend, weight, first) {
+        _assertClass(blend, FrameBlend);
+        wasm.graphics_add_blend_group(this.__wbg_ptr, blend.__wbg_ptr, weight, first);
+    }
+    /**
+     * Like render_screenshot, but adds the view into the blend's group (see add_blend_group) at this weight instead of
+     * showing it, seen from a point on a lens, for depth of field: a screenshot is many of these from points spread over
+     * the lens, each turned toward the point `focus_distance` units ahead, so what's that far stays sharp. `lens_x` and
+     * `lens_y` are within the unit circle. `blur` is how wide something far away gets, as a fraction of the picture's
+     * height. `first` starts a new group. Needs a blend made `grouped`. `fov` is like render_screenshot's.
+     * @param {Surface} surface
+     * @param {FrameBlend} blend
+     * @param {StreamableMap} map
+     * @param {StreamableBot} bot
+     * @param {StreamableSession} session
+     * @param {number | null | undefined} fov
+     * @param {number} lens_x
+     * @param {number} lens_y
+     * @param {number} focus_distance
+     * @param {number} blur
+     * @param {number} weight
+     * @param {boolean} first
+     */
+    add_screenshot_sample(surface, blend, map, bot, session, fov, lens_x, lens_y, focus_distance, blur, weight, first) {
+        _assertClass(surface, Surface);
+        _assertClass(blend, FrameBlend);
+        _assertClass(map, StreamableMap);
+        _assertClass(bot, StreamableBot);
+        _assertClass(session, StreamableSession);
+        wasm.graphics_add_screenshot_sample(this.__wbg_ptr, surface.__wbg_ptr, blend.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr, !isLikeNone(fov), isLikeNone(fov) ? 0 : fov, lens_x, lens_y, focus_distance, blur, weight, first);
+    }
+    /**
      * Like render_video_frame, but adds the frame into the blend at this weight instead of showing it, for motion
      * blur: a video frame is several of these a moment apart, then show_blended_frame. `first` starts a new one.
      * @param {Surface} surface
@@ -876,13 +914,23 @@ export class Graphics {
         return ret;
     }
     /**
-     * A FrameBlend the size of this surface, for add_video_sample.
+     * Whether the last render_session, render_free_camera or render_third_person showed the runner's avatar, so not
+     * the replay's first person view.
+     * @returns {boolean}
+     */
+    main_view_shows_runner() {
+        const ret = wasm.graphics_main_view_shows_runner(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * A FrameBlend the size of this surface, for add_video_sample, or with `grouped` for add_screenshot_sample.
      * @param {Surface} surface
+     * @param {boolean} grouped
      * @returns {FrameBlend}
      */
-    new_frame_blend(surface) {
+    new_frame_blend(surface, grouped) {
         _assertClass(surface, Surface);
-        const ret = wasm.graphics_new_frame_blend(this.__wbg_ptr, surface.__wbg_ptr);
+        const ret = wasm.graphics_new_frame_blend(this.__wbg_ptr, surface.__wbg_ptr, grouped);
         return FrameBlend.__wrap(ret);
     }
     /**
@@ -937,18 +985,20 @@ export class Graphics {
     /**
      * Draws what the last render_session, render_free_camera or render_third_person drew again, on this surface, with
      * everything the view needs uploaded first like render_video_frame. A surface of another shape shows more or less
-     * of the view the way the player does (see fov_slope_y). Draws nothing before one of those.
+     * of the view the way the player does (see fov_slope_y). Draws nothing before one of those. `fov` is a vertical
+     * field of view in degrees to draw with instead of the runner's.
      * @param {Surface} surface
      * @param {StreamableMap} map
      * @param {StreamableBot} bot
      * @param {StreamableSession} session
+     * @param {number | null} [fov]
      */
-    render_screenshot(surface, map, bot, session) {
+    render_screenshot(surface, map, bot, session, fov) {
         _assertClass(surface, Surface);
         _assertClass(map, StreamableMap);
         _assertClass(bot, StreamableBot);
         _assertClass(session, StreamableSession);
-        wasm.graphics_render_screenshot(this.__wbg_ptr, surface.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr);
+        wasm.graphics_render_screenshot(this.__wbg_ptr, surface.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr, !isLikeNone(fov), isLikeNone(fov) ? 0 : fov);
     }
     /**
      * @param {Surface} surface
@@ -993,6 +1043,20 @@ export class Graphics {
         _assertClass(bot, StreamableBot);
         _assertClass(session, StreamableSession);
         wasm.graphics_render_video_frame(this.__wbg_ptr, surface.__wbg_ptr, map.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr);
+    }
+    /**
+     * How far the runner is in front of the camera of the last render_session, render_free_camera or
+     * render_third_person, along the way it looks, for focusing a screenshot on them. Undefined if that view didn't
+     * show the runner's avatar or they're behind the camera.
+     * @param {StreamableBot} bot
+     * @param {StreamableSession} session
+     * @returns {number | undefined}
+     */
+    runner_focus_distance(bot, session) {
+        _assertClass(bot, StreamableBot);
+        _assertClass(session, StreamableSession);
+        const ret = wasm.graphics_runner_focus_distance(this.__wbg_ptr, bot.__wbg_ptr, session.__wbg_ptr);
+        return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
     }
     /**
      * Whether see-through textures like leaves are drawn as anti-aliased coverage instead of blended, on presets
@@ -3492,7 +3556,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_3527(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_3539(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -4276,37 +4340,37 @@ function __wbg_get_imports() {
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 351, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3510);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3522);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 289, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2154);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2166);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDeviceLostInfo")], shim_idx: 293, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2159);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2171);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPURenderPipeline")], shim_idx: 289, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2154_219);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2166_223);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 293, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2159_220);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2171_224);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 289, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2154_221);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2166_225);
             return ret;
         },
         __wbindgen_generic_0000000000000007: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 289, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2154_222);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2166_226);
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0) {
@@ -4339,22 +4403,22 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_2159(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_2159(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_2171(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_2171(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2159_220(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_2159_220(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_2171_224(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_2171_224(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_3527(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_3527(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_3539(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_3539(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_3510(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_3522(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_3510(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_3522(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4365,10 +4429,10 @@ function __wasm_bindgen_func_elem_3510(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2154(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2166(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2154(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2166(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4379,10 +4443,10 @@ function __wasm_bindgen_func_elem_2154(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2154_219(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2166_223(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2154_219(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2166_223(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4393,10 +4457,10 @@ function __wasm_bindgen_func_elem_2154_219(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2154_221(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2166_225(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2154_221(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2166_225(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4407,10 +4471,10 @@ function __wasm_bindgen_func_elem_2154_221(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_2154_222(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2166_226(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2154_222(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2166_226(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {

@@ -18,7 +18,7 @@ import { formatBytes } from "./downloadStats";
 import { DOWNLOAD_KEEP_MS, downloadBlob } from "./download";
 import { GRAPHICS_LEVELS, GraphicsLevel } from "./graphicsSettings";
 import { DIFF_BAD_COLOR, DIFF_GOOD_COLOR } from "./videoHud";
-import { readScreenshotSettings, ScreenshotSettings, ScreenshotSize, screenshotDimensions, writeScreenshotSettings } from "./screenshot";
+import { MAX_BLUR, MAX_FOCUS_DISTANCE, MAX_FOV, MAX_SAMPLES, MIN_BLUR, MIN_FOCUS_DISTANCE, MIN_FOV, MIN_SAMPLES, readScreenshotSettings, SAMPLE_GROUP, ScreenshotFocus, ScreenshotSettings, ScreenshotSize, screenshotDimensions, writeScreenshotSettings } from "./screenshot";
 import { canEncodeSettings, CODEC_NAMES, DEFAULT_VIDEO_SETTINGS, MAX_BLUR_SAMPLES, MAX_BLUR_STRENGTH, MIN_BLUR_SAMPLES, MIN_BLUR_STRENGTH, endHold, RecordedVideo, recordVideo, RecordingProgress, VIDEO_RESOLUTIONS, VideoCodec, VideoFrameRate, VideoQuality, VideoResolution, VideoSettings } from "./videoRecorder";
 
 const SETTINGS_KEY = "player_videoSettings";
@@ -235,7 +235,7 @@ interface VideoPanelProps {
     /** The page's render loop doesn't draw while recording, since both share the graphics */
     onRecordingChange: (recording: boolean) => void
     /** Draws the player's view as a screenshot, or undefined if it can't now */
-    captureScreenshot: (settings: ScreenshotSettings) => Promise<{ blob: Blob, filename: string }> | undefined
+    captureScreenshot: (settings: ScreenshotSettings, onProgress?: (fraction: number) => void) => Promise<{ png: Blob, filename: string }> | undefined
     onClose: () => void
 }
 
@@ -608,8 +608,39 @@ function VideoPanel(props: VideoPanelProps) {
 }
 
 type Shot =
-    | { kind: "saved", blob: Blob, url: string, filename: string, width: number, height: number }
+    | { kind: "saved", png: Blob, url: string, filename: string, width: number, height: number }
     | { kind: "failed", error: string };
+
+const FOCUS_LABELS: [ScreenshotFocus, string][] = [["runner", "Runner"], ["distance", "Distance"]];
+const FOV_LABELS: [string, string][] = [["runner", "Runner's"], ["custom", "Custom"]];
+
+interface SliderRowProps {
+    label: string
+    info?: string
+    min: number
+    max: number
+    step: number
+    value: number
+    onChange: (value: number) => void
+    /** The value as shown after the slider */
+    text: React.ReactNode
+}
+
+/** A labeled slider with its value after it. */
+function SliderRow(props: SliderRowProps) {
+    const { label, info, min, max, step, value, onChange, text } = props;
+    return (
+        <Box sx={{ display: "flex", alignItems: "center", columnGap: 0.75 }}>
+            <RowLabel label={label} info={info} />
+            <Box sx={{ flex: 1, minWidth: "80px", height: 0, display: "flex", alignItems: "center" }}>
+                <Slider size="small" aria-label={label} min={min} max={max} step={step} value={value} onChange={(_, value) => onChange(value)} />
+            </Box>
+            <Typography variant="body2" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+                {text}
+            </Typography>
+        </Box>
+    );
+}
 
 /** The screenshot settings, which the P key uses too, and a button taking one with a preview of it. */
 function ScreenshotSetup(props: { captureScreenshot: VideoPanelProps["captureScreenshot"] }) {
@@ -623,30 +654,31 @@ function ScreenshotSetup(props: { captureScreenshot: VideoPanelProps["captureScr
         });
     }, []);
     const [ shot, setShot ] = useState<Shot>();
-    const [ taking, setTaking ] = useState(false);
+    // how much of the screenshot is done while taking one
+    const [ progress, setProgress ] = useState<number>();
     useEffect(() => () => {
         if (shot?.kind === "saved") URL.revokeObjectURL(shot.url);
     }, [shot]);
 
     const onTake = useCallback(async () => {
-        const capture = captureScreenshot(settings);
+        const capture = captureScreenshot(settings, setProgress);
         if (!capture) {
             setShot({ kind: "failed", error: "the replay is still loading, try again in a moment." });
             return;
         }
-        setTaking(true);
+        setProgress(0);
         try {
-            const { blob, filename } = await capture;
+            const { png, filename } = await capture;
             const [width, height] = screenshotDimensions(settings.size);
-            downloadBlob(blob, filename);
-            setShot({ kind: "saved", blob, url: URL.createObjectURL(blob), filename, width, height });
+            downloadBlob(png, filename);
+            setShot({ kind: "saved", png, url: URL.createObjectURL(png), filename, width, height });
         }
         catch (err) {
             console.error(err);
             setShot({ kind: "failed", error: err instanceof Error ? err.message : String(err) });
         }
         finally {
-            setTaking(false);
+            setProgress(undefined);
         }
     }, [captureScreenshot, settings]);
 
@@ -672,6 +704,60 @@ function ScreenshotSetup(props: { captureScreenshot: VideoPanelProps["captureScr
                 options={SCREENSHOT_SIZE_LABELS}
                 value={settings.size}
                 onChange={size => setSettings({ size })} />
+            <ChoiceRow
+                label="FOV"
+                options={FOV_LABELS}
+                value={settings.customFov ? "custom" : "runner"}
+                onChange={value => setSettings({ customFov: value === "custom" })} />
+            {settings.customFov &&
+            <SliderRow
+                label="Vertical FOV"
+                min={MIN_FOV}
+                max={MAX_FOV}
+                step={1}
+                value={settings.fov}
+                onChange={fov => setSettings({ fov })}
+                text={`${settings.fov}\u00b0`} />}
+            <ChoiceRow
+                label="Depth of field"
+                info="Disabled in first person"
+                options={OFF_ON_LABELS}
+                value={settings.depthOfField ? "on" : "off"}
+                onChange={value => setSettings({ depthOfField: value === "on" })} />
+            {settings.depthOfField &&
+            <>
+                <ChoiceRow
+                    label="Focus"
+                    options={FOCUS_LABELS}
+                    value={settings.focus}
+                    onChange={focus => setSettings({ focus })} />
+                {settings.focus === "distance" &&
+                <SliderRow
+                    label="Distance"
+                    // even steps in the ratio, so near distances can be set as finely as far ones
+                    min={Math.log2(MIN_FOCUS_DISTANCE)}
+                    max={Math.log2(MAX_FOCUS_DISTANCE)}
+                    step={0.01}
+                    value={Math.log2(settings.focusDistance)}
+                    onChange={value => setSettings({ focusDistance: Math.round(2 ** value) })}
+                    text={<>{settings.focusDistance} <Box component="span" sx={{ opacity: 0.7 }}>units</Box></>} />}
+                <SliderRow
+                    label="Blur"
+                    min={MIN_BLUR}
+                    max={MAX_BLUR}
+                    step={0.1}
+                    value={settings.blur}
+                    onChange={blur => setSettings({ blur })}
+                    text={<>{settings.blur.toFixed(1)}% <Box component="span" sx={{ opacity: 0.7 }}>of the height</Box></>} />
+                <SliderRow
+                    label="Samples"
+                    min={MIN_SAMPLES}
+                    max={MAX_SAMPLES}
+                    step={SAMPLE_GROUP}
+                    value={settings.samples}
+                    onChange={samples => setSettings({ samples })}
+                    text={settings.samples} />
+            </>}
             <Box
                 sx={{
                     display: "grid",
@@ -684,7 +770,9 @@ function ScreenshotSetup(props: { captureScreenshot: VideoPanelProps["captureScr
                 <Typography variant="body2">Pixels</Typography>
                 <Typography variant="body2">{width} x {height}</Typography>
             </Box>
-            {shot?.kind === "saved" &&
+            {progress !== undefined &&
+            <LinearProgress variant="determinate" value={progress * 100} />}
+            {shot?.kind === "saved" && progress === undefined &&
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
                 <CheckCircleIcon fontSize="small" color="success" />
                 <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{shot.filename}</Typography>
@@ -693,8 +781,8 @@ function ScreenshotSetup(props: { captureScreenshot: VideoPanelProps["captureScr
             <Typography variant="body2" color="error.light">Couldn't take the screenshot: {shot.error}</Typography>}
             <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
                 {shot?.kind === "saved" &&
-                <Button color="inherit" onClick={() => downloadBlob(shot.blob, shot.filename)}>Save again</Button>}
-                <Button variant="contained" onClick={onTake} disabled={taking}>
+                <Button color="inherit" onClick={() => downloadBlob(shot.png, shot.filename)}>Save again</Button>}
+                <Button variant="contained" onClick={onTake} disabled={progress !== undefined}>
                     Take screenshot
                 </Button>
             </Box>

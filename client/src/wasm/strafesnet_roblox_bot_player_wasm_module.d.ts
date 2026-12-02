@@ -207,6 +207,19 @@ export class Graphics {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Adds the frames added to the blend's group into the blend at this weight, see add_screenshot_sample. `first`
+     * starts a new blend.
+     */
+    add_blend_group(blend: FrameBlend, weight: number, first: boolean): void;
+    /**
+     * Like render_screenshot, but adds the view into the blend's group (see add_blend_group) at this weight instead of
+     * showing it, seen from a point on a lens, for depth of field: a screenshot is many of these from points spread over
+     * the lens, each turned toward the point `focus_distance` units ahead, so what's that far stays sharp. `lens_x` and
+     * `lens_y` are within the unit circle. `blur` is how wide something far away gets, as a fraction of the picture's
+     * height. `first` starts a new group. Needs a blend made `grouped`. `fov` is like render_screenshot's.
+     */
+    add_screenshot_sample(surface: Surface, blend: FrameBlend, map: StreamableMap, bot: StreamableBot, session: StreamableSession, fov: number | null | undefined, lens_x: number, lens_y: number, focus_distance: number, blur: number, weight: number, first: boolean): void;
+    /**
      * Like render_video_frame, but adds the frame into the blend at this weight instead of showing it, for motion
      * blur: a video frame is several of these a moment apart, then show_blended_frame. `first` starts a new one.
      */
@@ -236,9 +249,14 @@ export class Graphics {
      */
     light_distance(): number;
     /**
-     * A FrameBlend the size of this surface, for add_video_sample.
+     * Whether the last render_session, render_free_camera or render_third_person showed the runner's avatar, so not
+     * the replay's first person view.
      */
-    new_frame_blend(surface: Surface): FrameBlend;
+    main_view_shows_runner(): boolean;
+    /**
+     * A FrameBlend the size of this surface, for add_video_sample, or with `grouped` for add_screenshot_sample.
+     */
+    new_frame_blend(surface: Surface, grouped: boolean): FrameBlend;
     new_surface(canvas: HTMLCanvasElement): Surface;
     /**
      * Like render_session, but looking from the free camera instead of the replay camera, with the runner's avatar
@@ -249,9 +267,10 @@ export class Graphics {
     /**
      * Draws what the last render_session, render_free_camera or render_third_person drew again, on this surface, with
      * everything the view needs uploaded first like render_video_frame. A surface of another shape shows more or less
-     * of the view the way the player does (see fov_slope_y). Draws nothing before one of those.
+     * of the view the way the player does (see fov_slope_y). Draws nothing before one of those. `fov` is a vertical
+     * field of view in degrees to draw with instead of the runner's.
      */
-    render_screenshot(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
+    render_screenshot(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession, fov?: number | null): void;
     render_session(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
     /**
      * Like render_free_camera, looking from the third person camera behind the runner.
@@ -262,6 +281,12 @@ export class Graphics {
      * with_video_settings. The debug stats keep the last render_session's camera.
      */
     render_video_frame(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
+    /**
+     * How far the runner is in front of the camera of the last render_session, render_free_camera or
+     * render_third_person, along the way it looks, for focusing a screenshot on them. Undefined if that view didn't
+     * show the runner's avatar or they're behind the camera.
+     */
+    runner_focus_distance(bot: StreamableBot, session: StreamableSession): number | undefined;
     /**
      * Whether see-through textures like leaves are drawn as anti-aliased coverage instead of blended, on presets
      * with anti-aliasing. On by default.
@@ -943,20 +968,24 @@ export interface InitOutput {
     readonly freecamera_fly: (a: number, b: number, c: number, d: number) => void;
     readonly freecamera_new: (a: number, b: number) => number;
     readonly freecamera_turn: (a: number, b: number, c: number) => void;
+    readonly graphics_add_blend_group: (a: number, b: number, c: number, d: number) => void;
+    readonly graphics_add_screenshot_sample: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly graphics_add_video_sample: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly graphics_camera_stats: (a: number, b: number) => void;
     readonly graphics_debug_info: (a: number, b: number) => void;
     readonly graphics_frame_stats: (a: number, b: number) => void;
     readonly graphics_gpu_stats: (a: number, b: number) => void;
     readonly graphics_light_distance: (a: number) => number;
-    readonly graphics_new_frame_blend: (a: number, b: number) => number;
+    readonly graphics_main_view_shows_runner: (a: number) => number;
+    readonly graphics_new_frame_blend: (a: number, b: number, c: number) => number;
     readonly graphics_new_surface: (a: number, b: number, c: any) => void;
     readonly graphics_render_free_camera: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graphics_render_head: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly graphics_render_screenshot: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly graphics_render_screenshot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly graphics_render_session: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_third_person: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graphics_render_video_frame: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly graphics_runner_focus_distance: (a: number, b: number, c: number) => number;
     readonly graphics_set_alpha_to_coverage: (a: number, b: number) => void;
     readonly graphics_set_bounce_light: (a: number, b: number) => void;
     readonly graphics_set_character: (a: number, b: number, c: number, d: number) => void;
@@ -1053,14 +1082,14 @@ export interface InitOutput {
     readonly transcodedtexture_take_data: (a: number, b: number) => void;
     readonly transcodedtexture_texture_id: (a: number) => number;
     readonly transcodedtexture_width: (a: number) => number;
-    readonly __wasm_bindgen_func_elem_2154: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2154_219: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2154_221: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2154_222: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3510: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3527: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2159: (a: number, b: number, c: any) => void;
-    readonly __wasm_bindgen_func_elem_2159_220: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2166: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2166_223: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2166_225: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2166_226: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3522: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3539: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2171: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2171_224: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

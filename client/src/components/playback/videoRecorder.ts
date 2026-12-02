@@ -332,7 +332,7 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
     const surface = graphics.new_surface(gpuCanvas);
     const session = new StreamableSession(bot, 0);
     const samples = settings.motionBlur ? settings.blurSamples : 1;
-    const blend = samples > 1 ? graphics.new_frame_blend(surface) : undefined;
+    const blend = samples > 1 ? graphics.new_frame_blend(surface, false) : undefined;
     // the session would loop a second after the end, so the time stops there and the last frame stays
     const duration = bot.duration();
     const frameCount = Math.floor((duration + endHold(settings, compareBot !== undefined)) * fps);
