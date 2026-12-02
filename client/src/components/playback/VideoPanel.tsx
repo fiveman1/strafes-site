@@ -7,6 +7,7 @@ import Slider from "@mui/material/Slider";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import VideocamIcon from "@mui/icons-material/Videocam";
+import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import Tooltip from "@mui/material/Tooltip";
 import { alpha, lighten } from "@mui/system";
@@ -14,11 +15,15 @@ import { useTheme } from "@mui/material/styles";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CompleteBot, Graphics, StreamableBot, StreamableMap } from "../../wasm/strafesnet_roblox_bot_player_wasm_module";
 import { formatBytes } from "./downloadStats";
+import { DOWNLOAD_KEEP_MS, downloadBlob } from "./download";
 import { GRAPHICS_LEVELS, GraphicsLevel } from "./graphicsSettings";
 import { DIFF_BAD_COLOR, DIFF_GOOD_COLOR } from "./videoHud";
+import { readScreenshotSettings, ScreenshotSettings, ScreenshotSize, screenshotDimensions, writeScreenshotSettings } from "./screenshot";
 import { canEncodeSettings, CODEC_NAMES, DEFAULT_VIDEO_SETTINGS, MAX_BLUR_SAMPLES, MAX_BLUR_STRENGTH, MIN_BLUR_SAMPLES, MIN_BLUR_STRENGTH, endHold, RecordedVideo, recordVideo, RecordingProgress, VIDEO_RESOLUTIONS, VideoCodec, VideoFrameRate, VideoQuality, VideoResolution, VideoSettings } from "./videoRecorder";
 
 const SETTINGS_KEY = "player_videoSettings";
+/** Whether the panel last showed video or screenshot settings */
+const MODE_KEY = "player_capturePanelMode";
 /** Width of the settings' labels, so their options line up */
 const LABEL_WIDTH = "128px";
 /** Size the preview is drawn at, scaled to fit the panel */
@@ -31,6 +36,12 @@ const QUALITY_LABELS: [VideoQuality, string][] = [["medium", "Medium"], ["high",
 const CODEC_LABELS: [VideoCodec, string][] = Object.entries(CODEC_NAMES) as [VideoCodec, string][];
 const GRAPHICS_LABELS: Record<GraphicsLevel, string> = { low: "Low", medium: "Medium", high: "High" };
 const OFF_ON_LABELS: [string, string][] = [["off", "Off"], ["on", "On"]];
+const SCREENSHOT_SIZE_LABELS: [ScreenshotSize, string][] = [["720p", "720p"], ["1080p", "1080p"], ["1440p", "1440p"], ["4k", "4K"]];
+type PanelMode = "video" | "screenshot";
+const MODE_LABELS: [PanelMode, React.ReactNode][] = [
+    ["video", <><VideocamIcon fontSize="small" sx={{ mr: 0.5 }} />Video</>],
+    ["screenshot", <><PhotoCameraIcon fontSize="small" sx={{ mr: 0.5 }} />Screenshot</>],
+];
 type DiffChoice = "off" | "time" | "speed";
 
 /** Example diff lines as the video draws them, for the Diff buttons: text, and whether it's better than the compared run */
@@ -105,27 +116,14 @@ function readSettings(): VideoSettings {
     }
 }
 
-/** How long a saved file is kept for the download to copy it, in milliseconds */
-const DOWNLOAD_KEEP_MS = 60_000;
-
-/** Saves a file the page made. */
-function downloadBlob(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    // the download has its own copy once started
-    setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_KEEP_MS);
-}
-
 function formatDuration(seconds: number) {
     const whole = Math.max(0, Math.round(seconds));
     return `${Math.floor(whole / 60)}:${(whole % 60).toString().padStart(2, "0")}`;
 }
 
 interface ChoiceRowProps<T> {
-    label: string
+    /** Left out for a row of buttons alone */
+    label?: string
     /** Explains the setting in a tooltip on an info icon after the label */
     info?: string
     options: [T, React.ReactNode][]
@@ -135,7 +133,7 @@ interface ChoiceRowProps<T> {
 }
 
 interface ButtonRowProps {
-    label: string
+    label?: string
     info?: string
     children: React.ReactNode
 }
@@ -164,7 +162,7 @@ function ButtonRow(props: ButtonRowProps) {
     const theme = useTheme();
     return (
         <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.75 }}>
-            <RowLabel label={label} info={info} />
+            {label !== undefined && <RowLabel label={label} info={info} />}
             <Box
                 sx={{
                     display: "flex",
@@ -236,12 +234,20 @@ interface VideoPanelProps {
     canCompare: boolean
     /** The page's render loop doesn't draw while recording, since both share the graphics */
     onRecordingChange: (recording: boolean) => void
+    /** Draws the player's view as a screenshot, or undefined if it can't now */
+    captureScreenshot: (settings: ScreenshotSettings) => Promise<{ blob: Blob, filename: string }> | undefined
     onClose: () => void
 }
 
 /** Records the replay to a video file: settings, then progress with a preview, then saving it. Covers the player. */
 function VideoPanel(props: VideoPanelProps) {
-    const { getSources, filename, replaySeconds, canCompare, onRecordingChange, onClose } = props;
+    const { getSources, filename, replaySeconds, canCompare, onRecordingChange, captureScreenshot, onClose } = props;
+
+    const [ mode, setModeState ] = useState<PanelMode>(() => localStorage.getItem(MODE_KEY) === "screenshot" ? "screenshot" : "video");
+    const setMode = useCallback((mode: PanelMode) => {
+        localStorage.setItem(MODE_KEY, mode);
+        setModeState(mode);
+    }, []);
 
     const [ settings, setSettingsState ] = useState(readSettings);
     const setSettings = useCallback((change: Partial<VideoSettings>) => {
@@ -437,15 +443,22 @@ function VideoPanel(props: VideoPanelProps) {
                     color: "white"
                 }}>
                 <Box sx={{ display: "flex", alignItems: "center" }}>
-                    <VideocamIcon fontSize="small" sx={{ mr: 0.75 }} />
-                    <Typography variant="subtitle1" sx={{ fontWeight: "bold" }}>
-                        Record video
-                    </Typography>
+                    {phase.kind === "setup" ?
+                    <ChoiceRow options={MODE_LABELS} value={mode} onChange={setMode} />
+                    :
+                    <>
+                        <VideocamIcon fontSize="small" sx={{ mr: 0.75 }} />
+                        <Typography variant="subtitle1" sx={{ fontWeight: "bold" }}>
+                            Record video
+                        </Typography>
+                    </>}
                     {!running &&
                     <IconButton size="small" aria-label="Close" onClick={onClose} sx={{ ml: "auto", color: "white" }}>
                         <CloseIcon fontSize="small" />
                     </IconButton>}
                 </Box>
+                {mode === "screenshot" && phase.kind === "setup" &&
+                <ScreenshotSetup captureScreenshot={captureScreenshot} />}
                 {/* kept while setting up, so the last frame stays after recording and shows again on the next one */}
                 <Box
                     sx={{
@@ -463,7 +476,8 @@ function VideoPanel(props: VideoPanelProps) {
                         height={PREVIEW_HEIGHT}
                         style={{ width: "100%", height: "100%", display: "block" }} />
                 </Box>
-                {phase.kind === "setup" ?
+                {mode === "screenshot" && phase.kind === "setup" ? null
+                : phase.kind === "setup" ?
                 <>
                     <ChoiceRow
                         label="Resolution"
@@ -590,6 +604,101 @@ function VideoPanel(props: VideoPanelProps) {
                 </>}
             </Box>
         </Box>
+    );
+}
+
+type Shot =
+    | { kind: "saved", blob: Blob, url: string, filename: string, width: number, height: number }
+    | { kind: "failed", error: string };
+
+/** The screenshot settings, which the P key uses too, and a button taking one with a preview of it. */
+function ScreenshotSetup(props: { captureScreenshot: VideoPanelProps["captureScreenshot"] }) {
+    const { captureScreenshot } = props;
+    const [ settings, setSettingsState ] = useState(readScreenshotSettings);
+    const setSettings = useCallback((change: Partial<ScreenshotSettings>) => {
+        setSettingsState(old => {
+            const settings = { ...old, ...change };
+            writeScreenshotSettings(settings);
+            return settings;
+        });
+    }, []);
+    const [ shot, setShot ] = useState<Shot>();
+    const [ taking, setTaking ] = useState(false);
+    useEffect(() => () => {
+        if (shot?.kind === "saved") URL.revokeObjectURL(shot.url);
+    }, [shot]);
+
+    const onTake = useCallback(async () => {
+        const capture = captureScreenshot(settings);
+        if (!capture) {
+            setShot({ kind: "failed", error: "the replay is still loading, try again in a moment." });
+            return;
+        }
+        setTaking(true);
+        try {
+            const { blob, filename } = await capture;
+            const [width, height] = screenshotDimensions(settings.size);
+            downloadBlob(blob, filename);
+            setShot({ kind: "saved", blob, url: URL.createObjectURL(blob), filename, width, height });
+        }
+        catch (err) {
+            console.error(err);
+            setShot({ kind: "failed", error: err instanceof Error ? err.message : String(err) });
+        }
+        finally {
+            setTaking(false);
+        }
+    }, [captureScreenshot, settings]);
+
+    const [width, height] = screenshotDimensions(settings.size);
+    return (
+        <>
+            {shot?.kind === "saved" &&
+            <Box
+                component="img"
+                src={shot.url}
+                alt="The last screenshot"
+                sx={{
+                    width: "100%",
+                    aspectRatio: `${shot.width} / ${shot.height}`,
+                    maxHeight: "40vh",
+                    objectFit: "contain",
+                    bgcolor: "black",
+                    borderRadius: "4px",
+                    display: "block"
+                }} />}
+            <ChoiceRow
+                label="Size"
+                options={SCREENSHOT_SIZE_LABELS}
+                value={settings.size}
+                onChange={size => setSettings({ size })} />
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: `${LABEL_WIDTH} 1fr`,
+                    columnGap: 0.75,
+                    rowGap: 0.25,
+                    "& > :nth-of-type(odd)": { opacity: 0.7 },
+                    "& > :nth-of-type(even)": { overflowWrap: "anywhere" }
+                }}>
+                <Typography variant="body2">Pixels</Typography>
+                <Typography variant="body2">{width} x {height}</Typography>
+            </Box>
+            {shot?.kind === "saved" &&
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                <CheckCircleIcon fontSize="small" color="success" />
+                <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{shot.filename}</Typography>
+            </Box>}
+            {shot?.kind === "failed" &&
+            <Typography variant="body2" color="error.light">Couldn't take the screenshot: {shot.error}</Typography>}
+            <Box sx={{ display: "flex", gap: 1, justifyContent: "flex-end" }}>
+                {shot?.kind === "saved" &&
+                <Button color="inherit" onClick={() => downloadBlob(shot.blob, shot.filename)}>Save again</Button>}
+                <Button variant="contained" onClick={onTake} disabled={taking}>
+                    Take screenshot
+                </Button>
+            </Box>
+        </>
     );
 }
 

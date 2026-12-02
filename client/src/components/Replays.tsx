@@ -38,6 +38,8 @@ import VideoPanel, { RecordingSources } from "./playback/VideoPanel";
 import { FreeCameraController } from "./playback/freeCamera";
 import { ThirdPersonController, ThirdPersonState } from "./playback/thirdPerson";
 import { loadAvatar } from "./playback/avatar";
+import { readScreenshotSettings, ScreenshotSettings, takeScreenshot } from "./playback/screenshot";
+import { downloadBlob } from "./playback/download";
 
 /** The largest player that fits in width x height, with its aspect ratio kept within the allowed range */
 function getPlayerSize(width: number, height: number, fullscreen: boolean) {
@@ -327,11 +329,27 @@ function getReplayTitle(replay: Replay, timeText = formatTime(replay.time)) {
     return `${getMapTitle(replay)} in ${timeText} by ${replay.username} (${placementText})`;
 }
 
-/** The replay's title with the time as 01-23-456, without the characters file names can't have */
-function videoFilename(replay: Replay) {
-    const timeText = formatTime(replay.time).replace(/[:.]/g, "-");
-    return getReplayTitle(replay, timeText).replace(/[\\/:*?"<>|]/g, "-") + ".mp4";
+/** A time as 01-23-456, which file names can have */
+function filenameTime(ms: number) {
+    return formatTime(ms).replace(/[:.]/g, "-");
 }
+
+/** The replay's title with the time as 01-23-456, without the characters file names can't have */
+function replayFilename(replay: Replay) {
+    return getReplayTitle(replay, filenameTime(replay.time)).replace(/[\\/:*?"<>|]/g, "-");
+}
+
+function videoFilename(replay: Replay) {
+    return replayFilename(replay) + ".mp4";
+}
+
+/** With where in the replay it was taken, so screenshots of one replay have different names */
+function screenshotFilename(replay: Replay, seconds: number) {
+    return `${replayFilename(replay)} at ${filenameTime(Math.round(seconds * 1000))}.png`;
+}
+
+/** How long the message after a screenshot shows, in milliseconds */
+const SCREENSHOT_NOTICE_MS = 2500;
 
 // One WebGPU device for the whole tab, shared by every replay viewed.
 // This is primarily to avoid what seems to be a Chrome issue with WebGPU where garbage collecting
@@ -1276,6 +1294,42 @@ function Replays() {
         if (!recording) graphicsRef.current?.set_graphics_quality(toGraphicsQuality(graphicsLevelRef.current));
     }, []);
 
+    // Draws the player's view as a screenshot, or undefined while there's nothing to draw or a video is recording
+    const captureScreenshot = useCallback((settings: ScreenshotSettings) => {
+        const graphics = graphicsRef.current;
+        const map = mapRef.current;
+        const bot = botRef.current;
+        const session = playbackRef.current;
+        if (!graphics || !map || !bot || !session || !replay || lostGraphics.has(graphics) || recordingRef.current) {
+            return undefined;
+        }
+        const filename = screenshotFilename(replay, session.get_bot_time() - botOffset);
+        return takeScreenshot({ graphics, map, bot, session, settings }).then(blob => ({ blob, filename }));
+    }, [replay, botOffset]);
+
+    // what happened to the last screenshot taken with the shortcut
+    const [ screenshotNotice, setScreenshotNotice ] = useState<string>();
+    const screenshotNoticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const showScreenshotNotice = useCallback((notice: string) => {
+        setScreenshotNotice(notice);
+        clearTimeout(screenshotNoticeTimer.current);
+        screenshotNoticeTimer.current = setTimeout(() => setScreenshotNotice(undefined), SCREENSHOT_NOTICE_MS);
+    }, []);
+    useEffect(() => () => clearTimeout(screenshotNoticeTimer.current), []);
+    const onScreenshot = useCallback(async () => {
+        try {
+            const shot = captureScreenshot(readScreenshotSettings());
+            if (!shot) return;
+            const { blob, filename } = await shot;
+            downloadBlob(blob, filename);
+            showScreenshotNotice("Screenshot saved");
+        }
+        catch (err) {
+            console.error(err);
+            showScreenshotNotice(`Couldn't take the screenshot: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }, [captureScreenshot, showScreenshotNotice]);
+
     const onOpenVideo = useCallback(() => setVideoOpen(true), []);
     const onCloseVideo = useCallback(() => setVideoOpen(false), []);
 
@@ -1447,6 +1501,7 @@ function Replays() {
                                     graphicsLevel={graphicsLevel}
                                     commentMarkers={commentMarkers}
                                     onOpenVideo={graphicsReady && !error && canRecordVideo() ? onOpenVideo : undefined}
+                                    onScreenshot={graphicsReady && !error ? onScreenshot : undefined}
                                     onCameraClick={showsAvatar ? onCameraClick : undefined}
                                     freeCameraSpeed={freeCameraSpeed}
                                     thirdPerson={thirdPerson}
@@ -1498,11 +1553,31 @@ function Replays() {
                                     </Box>
                                 </Box>
                             </Box>}
+                            {screenshotNotice &&
+                            <Box
+                                role="status"
+                                sx={{
+                                    position: "absolute",
+                                    top: 12,
+                                    left: "50%",
+                                    transform: "translateX(-50%)",
+                                    px: 1.5,
+                                    py: 0.5,
+                                    borderRadius: "8px",
+                                    bgcolor: "rgba(20, 20, 20, 0.85)",
+                                    color: "white",
+                                    fontSize: "14px",
+                                    pointerEvents: "none",
+                                    userSelect: "none"
+                                }}>
+                                {screenshotNotice}
+                            </Box>}
                             {videoOpen && replay &&
                             <VideoPanel
                                 // a recording belongs to the replay it started on
                                 key={replay.id}
                                 getSources={getRecordingSources}
+                                captureScreenshot={captureScreenshot}
                                 filename={videoFilename(replay)}
                                 replaySeconds={duration + botOffset}
                                 canCompare={allowDiff}

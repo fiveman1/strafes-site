@@ -112,6 +112,8 @@ export function FreeCameraHelp({ speed, hudScale, avatarStatus }: FreeCameraHelp
                 <span className="cameraAction">Faster</span>
                 <Box className="cameraKeys"><Keycap>C</Keycap></Box>
                 <span className="cameraAction">Slower</span>
+                <Box className="cameraKeys"><Keycap>P</Keycap></Box>
+                <span className="cameraAction">Screenshot</span>
                 <Box className="cameraKeys"><Keycap>G</Keycap></Box>
                 <span className="cameraAction">Hide controls</span>
                 <Box className="cameraKeys"><Keycap>X</Keycap></Box>

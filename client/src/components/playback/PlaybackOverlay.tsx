@@ -92,8 +92,10 @@ interface PlaybackOverlayProps {
     graphicsLevel: GraphicsLevel
     /** For the seek bar and pop-ups. Unset where the player has no comments. */
     commentMarkers?: CommentMarker[]
-    /** Opens the video recording panel. Unset where videos can't be recorded. */
+    /** Opens the panel recording videos and taking screenshots. Unset where videos can't be recorded. */
     onOpenVideo?: () => void
+    /** Saves a screenshot of the player's view, for the P key. Unset while there's nothing to take one of. */
+    onScreenshot?: () => void
     /** Set while the free or third person camera is on: a mouse click on the player calls this instead of pausing */
     onCameraClick?: () => void
     /** The free camera's base speed while it's on */
@@ -121,7 +123,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
         onSetPlayback, onSetPause, onFullscreen, onSeek, onReset, onSetSpeed, speedTextRef, jhudRef,
         playerWidth, playerHeight, inputContainerRef, loading, errorReplay, diffTimeTextRef, diffSpeedTextRef, allowDiff,
         thumbCanvasRef, setThumbTime, showThumb, thumbEnabled, debugInfo, fpsTextRef, frameStatsTextRef, setShowingThumb,
-        graphicsSettings, graphicsLevel, commentMarkers, onCameraClick, freeCameraSpeed, thirdPerson, avatarStatus } = props;
+        graphicsSettings, graphicsLevel, commentMarkers, onCameraClick, freeCameraSpeed, thirdPerson, avatarStatus, onScreenshot } = props;
     const onOpenVideo = playerWidth >= VIDEO_BUTTON_MIN_PLAYER_WIDTH ? props.onOpenVideo : undefined;
 
     const [ isHovering, setIsHovering ] = useState(false);
@@ -369,6 +371,11 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
             didAction = true;
             onReset();
         }
+        else if (event.key === "p" && onScreenshot && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            // not shown as an action: the screenshot shouldn't bring up the controls
+            event.preventDefault();
+            onScreenshot();
+        }
         else if (event.key === ",") {
             didAction = true;
             onSeek(-0.01);
@@ -385,7 +392,7 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
             setWasRecentAction(true);
             lastAction.current = Date.now();
         }
-    }, [onPausePlay, onReset, onSeek, onSetPause, onSwapFullscreen, freeCameraSpeed, thirdPerson, toggleCameraHelp, onToggleShortcuts]);
+    }, [onPausePlay, onReset, onSeek, onSetPause, onSwapFullscreen, freeCameraSpeed, thirdPerson, toggleCameraHelp, onToggleShortcuts, onScreenshot]);
 
     useEffect(() => {
         document.addEventListener("keydown", onKeyDown);
@@ -1002,8 +1009,8 @@ function PlaybackOverlay(props: PlaybackOverlayProps) {
                 />
                 {onOpenVideo &&
                 <IconButton
-                    aria-label="Record video"
-                    title="Record video"
+                    aria-label="Record video or take a screenshot"
+                    title="Video and screenshots"
                     size="small"
                     onClick={onOpenVideo}
                     onTouchEnd={onOpenVideo}

@@ -246,6 +246,12 @@ export class Graphics {
      */
     render_free_camera(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession, camera: FreeCamera): void;
     render_head(surface: Surface, map: StreamableMap, bot: StreamableBot, head: StreamableHead): void;
+    /**
+     * Draws what the last render_session, render_free_camera or render_third_person drew again, on this surface, with
+     * everything the view needs uploaded first like render_video_frame. A surface of another shape shows more or less
+     * of the view the way the player does (see fov_slope_y). Draws nothing before one of those.
+     */
+    render_screenshot(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
     render_session(surface: Surface, map: StreamableMap, bot: StreamableBot, session: StreamableSession): void;
     /**
      * Like render_free_camera, looking from the third person camera behind the runner.
@@ -947,6 +953,7 @@ export interface InitOutput {
     readonly graphics_new_surface: (a: number, b: number, c: any) => void;
     readonly graphics_render_free_camera: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graphics_render_head: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly graphics_render_screenshot: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_session: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graphics_render_third_person: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graphics_render_video_frame: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -1046,14 +1053,14 @@ export interface InitOutput {
     readonly transcodedtexture_take_data: (a: number, b: number) => void;
     readonly transcodedtexture_texture_id: (a: number) => number;
     readonly transcodedtexture_width: (a: number) => number;
-    readonly __wasm_bindgen_func_elem_2152: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2152_218: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2152_220: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2152_221: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3508: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3525: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2157: (a: number, b: number, c: any) => void;
-    readonly __wasm_bindgen_func_elem_2157_219: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2154: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2154_219: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2154_221: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2154_222: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3510: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3527: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2159: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2159_220: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
