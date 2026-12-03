@@ -36,6 +36,7 @@ import { createLegacyRouter } from "./links/legacy.js";
 import { apiErrorHandler } from "./links/middleware.js";
 import { getAccessoryEffects } from "./avatarEffects.js";
 import { getAvatarFiles } from "./avatars.js";
+import { getLatestVideo } from "./youtube.js";
 
 // Log instead of crashing the whole server when a stray promise rejects
 process.on("unhandledRejection", (reason) => {
@@ -1035,6 +1036,20 @@ app.get("/api/maps", rateLimiterMiddleware(1), cache("30 minutes"), async (req, 
     res.status(200).json({
         data: maps
     });
+});
+
+app.get("/api/youtube/latest", rateLimiterMiddleware(1), cache("1 hour"), async (req, res) => {
+    const video = await getLatestVideo();
+    if (video instanceof UpstreamFailure) {
+        sendUpstreamError(res, video);
+        return;
+    }
+    if (video === null) {
+        res.status(404).json({ error: "Not found" });
+        return;
+    }
+
+    res.status(200).json(video);
 });
 
 app.get("/api/replays/bots/:id", rateLimiterMiddleware(4), cache("2 minutes"), async (req, res) => {

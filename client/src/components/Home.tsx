@@ -18,6 +18,7 @@ import LoadError from "./displays/LoadError";
 const WR_COUNT = 8;
 const RANK_COUNT = 10;
 const MAP_COUNT = 6;
+const YOUTUBE_CHANNEL_URL = "https://www.youtube.com/channel/UCuvR27AOWW2tqQeFRFXeMYw";
 
 interface ISectionProps {
     title: ReactNode
@@ -88,6 +89,7 @@ function Home() {
     const ranksQuery = useQuery(queries.ranks.ranks(0, RANK_COUNT - 1, RankSortBy.RankAsc, game, style));
     const { data: wrs, isLoading: wrsLoading } = wrsQuery;
     const { data: ranks, isLoading: ranksLoading } = ranksQuery;
+    const { data: video, isLoading: videoLoading } = useQuery(queries.youtube.latest);
 
     const [ now ] = useNow();
     const { newMaps, popularMaps } = useMemo(() => {
@@ -234,6 +236,25 @@ function Home() {
                     {popularMaps.map((map) => <MapCard key={map.id} map={map} />)}
                 </Box>
             </Section>
+            {(videoLoading || video) &&
+            <Box sx={{ width: "100%", maxWidth: 960, mx: "auto" }}>
+                <Section title="Latest video" href={YOUTUBE_CHANNEL_URL} linkLabel="YouTube channel">
+                    <Paper sx={{ aspectRatio: "16 / 9", overflow: "hidden" }}>
+                        {video ?
+                        <Box
+                            component="iframe"
+                            src={`https://www.youtube-nocookie.com/embed/${video.id}`}
+                            title={video.title}
+                            loading="lazy"
+                            allow="encrypted-media; picture-in-picture; web-share"
+                            referrerPolicy="strict-origin-when-cross-origin"
+                            allowFullScreen
+                            sx={{ display: "block", width: "100%", height: "100%", border: 0 }}
+                        /> :
+                        <Skeleton variant="rectangular" width="100%" height="100%" />}
+                    </Paper>
+                </Section>
+            </Box>}
         </Box>
     );
 }

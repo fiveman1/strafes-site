@@ -462,3 +462,8 @@ export interface CommentModerationLogEntry {
     // The comment the action was on, as it is now
     comment?: ModComment
 }
+
+export interface YouTubeVideo {
+    id: string
+    title: string
+}

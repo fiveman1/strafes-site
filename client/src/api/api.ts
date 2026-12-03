@@ -1,4 +1,4 @@
-import { Game, Map, Pagination, Rank, TimeSortBy, Style, Time, User, RankSortBy, UserSearchData, LeaderboardCount, LeaderboardSortBy, SettingsValues, WRCount, LoginUserWithInfo, TierVoteEligibility, MapTierInfo, Replay, ReplayReaction, ReplayReactions, CommentReportReason, CommentSort, ReplayComment, ReplayComments, ModComment, ReplayCommentStatus, CommentBan, CommentModerator, CommentModerationLogEntry, CommentRole, Inbox, InboxCount, LinkPageInfo, LinkConfirmResult } from "shared";
+import { Game, Map, Pagination, Rank, TimeSortBy, Style, Time, User, RankSortBy, UserSearchData, LeaderboardCount, LeaderboardSortBy, SettingsValues, WRCount, LoginUserWithInfo, TierVoteEligibility, MapTierInfo, Replay, ReplayReaction, ReplayReactions, CommentReportReason, CommentSort, ReplayComment, ReplayComments, ModComment, ReplayCommentStatus, CommentBan, CommentModerator, CommentModerationLogEntry, CommentRole, Inbox, InboxCount, LinkPageInfo, LinkConfirmResult, YouTubeVideo } from "shared";
 import { JsonObject } from "../common/utils";
 
 // Mirrors what axios did: skip null/undefined params and repeat the key for each array item (a=1&a=2)
@@ -212,6 +212,10 @@ export async function getMaps(): Promise<Maps> {
         maps[map.id] = map;
     }
     return maps;
+}
+
+export async function getLatestYouTubeVideo(): Promise<YouTubeVideo | null> {
+    return await getRequestOrNull<YouTubeVideo>("youtube/latest");
 }
 
 export async function searchByUsername(username: string): Promise<UserSearchData[]> {

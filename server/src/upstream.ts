@@ -1,6 +1,6 @@
 import express from "express";
 
-export type Service = "StrafesNET" | "Roblox";
+export type Service = "StrafesNET" | "Roblox" | "YouTube";
 
 /**
  * A request to a service the site depends on that failed, other than there being nothing there (those come back as

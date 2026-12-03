@@ -1,5 +1,5 @@
 import { createQueryKeyStore } from "@lukemorales/query-key-factory";
-import { getAllTimesForUser, getBotFileURL, getCompletionsForUser, getCurrentMapTierVote, getLeaderboardPage, getLoggedInUser, getMapFileURL, getMaps, getNumWRsForUser, getRanks, getReplayById, getReplayComments, getReplayReactions, getModQueue, searchModComments, getInbox, getInboxCount, getModLog, getCommentBans, getCommentModerators, ModCommentSearch, getTimeData, getUserData, getUserIdFromName, getUserRank, getVotingInfo, searchByUsername, getLinkRequest } from "./api";
+import { getAllTimesForUser, getBotFileURL, getCompletionsForUser, getCurrentMapTierVote, getLeaderboardPage, getLoggedInUser, getMapFileURL, getMaps, getNumWRsForUser, getRanks, getReplayById, getReplayComments, getReplayReactions, getModQueue, searchModComments, getInbox, getInboxCount, getModLog, getCommentBans, getCommentModerators, ModCommentSearch, getTimeData, getUserData, getUserIdFromName, getUserRank, getVotingInfo, searchByUsername, getLinkRequest, getLatestYouTubeVideo } from "./api";
 import { CommentSort, Game, LeaderboardSortBy, LoginUser, RankSortBy, Style, TimeSortBy, UserSearchData } from "shared";
 
 async function queryByUserSearch(search: UserSearchData) {
@@ -99,6 +99,12 @@ export const queries = createQueryKeyStore({
             queryKey: [user?.userId, mapId],
             queryFn: () => getMapTierVoteWrapper(user, mapId)
         })
+    },
+    youtube: {
+        latest: {
+            queryKey: null,
+            queryFn: () => getLatestYouTubeVideo()
+        }
     },
     replays: {
         replay: (timeId: string) => ({
