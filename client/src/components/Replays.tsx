@@ -386,8 +386,13 @@ async function readGpuName() {
     }
 }
 
-/** Graphics whose device was lost: they can't draw again, so the render loop skips them. */
-const lostGraphics = new WeakSet<Graphics>();
+/** Graphics whose device was lost, with the errors to report: they can't draw again, so the render loop skips them. */
+const lostGraphics = new WeakMap<Graphics, string>();
+
+/** The player makes a new device after a lost one at most this often, so a device that keeps failing shows its error. */
+const DEVICE_RECOVERY_INTERVAL_MS = 60_000;
+/** When the page last made a new device after one was lost. */
+let lastDeviceRecoveryMs: number | undefined;
 
 async function getGraphicsAndSurface(canvas: HTMLCanvasElement): Promise<{ graphics: Graphics, surface: Surface }> {
     if (sharedGraphics) {
@@ -417,22 +422,23 @@ function isDeviceLost(errors: string[]) {
 /** Takes the GPU errors, which WebGPU reports without throwing, and notes a lost device. */
 function takeGraphicsErrors(graphics: Graphics): string[] {
     const errors = graphics.take_errors();
-    // A lost device can't render anything again, so the next replay gets a new one.
+    // A lost device can't render anything again, so the player gets a new one.
     if (isDeviceLost(errors)) {
-        lostGraphics.add(graphics);
+        lostGraphics.set(graphics, errors.join("\n"));
         discardSharedGraphics(graphics);
     }
     return errors;
 }
 
-/** Shows GPU errors. `context` describes the player's state for device lost reports. */
+/** Shows GPU errors, except a lost device, which the render loop recovers from or reports. `context` describes the player's state for device lost reports. */
 function reportGraphicsErrors(graphics: Graphics, setError: (error: string) => void, context: () => string) {
     const errors = takeGraphicsErrors(graphics);
     if (errors.length === 0) {
         return;
     }
     if (isDeviceLost(errors)) {
-        errors.push(context());
+        lostGraphics.set(graphics, [...errors, context()].join("\n"));
+        return;
     }
     setError(errors.join("\n"));
 }
@@ -575,6 +581,8 @@ function Replays() {
     // drawn until then. The frame loop hands it to the graphics, which are shared with earlier replays, so it starts out
     // replacing theirs with the stand-in.
     const pendingAvatarRef = useRef<{ prepared: Uint8Array | undefined } | null>({ prepared: undefined });
+    // the avatar last handed to the graphics, for new graphics after a lost device
+    const shownAvatarRef = useRef<Uint8Array | undefined>(undefined);
     const avatarUserRef = useRef<number | undefined>(undefined);
     const avatarRetryRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     // why the stand-in is showing, while it is
@@ -632,6 +640,11 @@ function Replays() {
     const [ videoOpen, setVideoOpen ] = useState(false);
     // while recording a video or taking a screenshot the render loop doesn't draw, see recordVideo and takeScreenshot
     const recordingRef = useRef(false);
+    // Bumped to load the replay again with new graphics after the device was lost, at the bot time in resumeRef
+    const [ deviceGeneration, setDeviceGeneration ] = useState(0);
+    const resumeRef = useRef<{ id: typeof id, botTime: number } | null>(null);
+    // the lost graphics the render loop already recovered from or reported
+    const handledLossRef = useRef<Graphics>(null);
 
     // graphics presets: one picked by the player, or auto, which measures this device once and remembers the result
     const applyIndoorShading = useCallback((enabled: boolean) => {
@@ -653,12 +666,14 @@ function Replays() {
     const indoorShadingRef = useRef(indoorShading);
     const pixelRatioRef = useRef(pixelRatio);
     const thumbEnabledRef = useRef(thumbEnabled);
+    const pausedRef = useRef(paused);
     useLayoutEffect(() => {
         graphicsLevelRef.current = graphicsLevel;
         pixelRatioRef.current = pixelRatio;
         thumbEnabledRef.current = thumbEnabled;
         indoorShadingRef.current = indoorShading;
-    }, [graphicsLevel, pixelRatio, thumbEnabled, indoorShading]);
+        pausedRef.current = paused;
+    }, [graphicsLevel, pixelRatio, thumbEnabled, indoorShading, paused]);
 
     const setError = useCallback((error: React.ReactNode) => {
         setErrorState(error);
@@ -820,6 +835,14 @@ function Replays() {
                 const offset = botDuration - runDuration;
                 setBotOffset(offset);
                 playbackTime.set(-offset);
+                // after a lost device, carry on where the last graphics stopped
+                const resume = resumeRef.current;
+                resumeRef.current = null;
+                if (resume?.id === id) {
+                    playback.set_bot_time(bot, map, sessionTimer.current, getSafeTime(resume.botTime, bot));
+                    playback.set_paused(bot, map, sessionTimer.current, pausedRef.current);
+                    playbackTime.set(resume.botTime - offset);
+                }
                 // from here on, loading only means waiting for the blocks around the playback time;
                 // the render loop clears it, so the spinner doesn't blink off while the start is still downloading
                 setLoadStep("buffering");
@@ -937,7 +960,25 @@ function Replays() {
             if (mapRef.current) getMapAssetLoader().releaseMap(mapRef.current);
             releaseRefs([playbackRef, thumbPlaybackRef, graphicsRef, surfaceRef, thumbSurfaceRef, botRef, mapRef, botDownloaderRef, mapDownloaderRef, diffPlaybackRef, diffBvhRef, diffBotRef]);
         };
-    }, [id, playbackTime, downloadStats, queryClient, replay, replayQuery.error, replayQuery.isError, replayQuery.isSuccess, setError]);
+    }, [id, playbackTime, downloadStats, queryClient, replay, replayQuery.error, replayQuery.isError, replayQuery.isSuccess, setError, deviceGeneration]);
+
+    // Loads the replay again with a new device after the last one was lost, where it was. Returns false if the last
+    // recovery was too recent.
+    const recoverDevice = useCallback((): boolean => {
+        const now = performance.now();
+        if (lastDeviceRecoveryMs !== undefined && now - lastDeviceRecoveryMs < DEVICE_RECOVERY_INTERVAL_MS) {
+            return false;
+        }
+        lastDeviceRecoveryMs = now;
+        const playback = playbackRef.current;
+        if (playback) {
+            resumeRef.current = { id, botTime: playback.get_bot_time() };
+        }
+        pendingAvatarRef.current ??= { prepared: shownAvatarRef.current };
+        setLoading(true);
+        setDeviceGeneration(generation => generation + 1);
+        return true;
+    }, [id]);
 
     // Resizing a canvas clears it, and ResizeObserver runs after this frame's render, so resizing there would show
     // a black frame. Instead the render loop resizes right before it draws.
@@ -1030,7 +1071,16 @@ function Replays() {
             const speedText = speedTextRef.current;
             const input = inputContainerRef.current;
 
-            if (playback && bot && map && graphics && surface && speedText && input && !lostGraphics.has(graphics) && !recordingRef.current) {
+            const lostReport = graphics ? lostGraphics.get(graphics) : undefined;
+            if (graphics && lostReport !== undefined && !recordingRef.current && handledLossRef.current !== graphics) {
+                handledLossRef.current = graphics;
+                console.error(lostReport);
+                if (!recoverDevice()) {
+                    setError(lostReport);
+                }
+            }
+
+            if (playback && bot && map && graphics && surface && speedText && input && lostReport === undefined && !recordingRef.current) {
                 const newSessionTime = sessionTimer.current + time - animTimer.current;
                 try {
                     if (graphics !== appliedGraphics || graphicsLevelRef.current !== appliedLevel) {
@@ -1057,6 +1107,7 @@ function Replays() {
                     const pendingAvatar = pendingAvatarRef.current;
                     if (pendingAvatar) {
                         pendingAvatarRef.current = null;
+                        shownAvatarRef.current = pendingAvatar.prepared;
                         try {
                             graphics.set_character(pendingAvatar.prepared);
                         }
@@ -1115,7 +1166,7 @@ function Replays() {
 
         animationId = requestAnimationFrame(animate);
         return () => cancelAnimationFrame(animationId);
-    }, [setError, replay?.course, botOffset, playbackTime, setAutoLevel, onResize]);
+    }, [setError, replay?.course, botOffset, playbackTime, setAutoLevel, onResize, recoverDevice]);
 
     // The player and the info below it fill the window below the app bar. The site footer sits just past the bottom,
     // so it's a scroll away instead of taking space from the player.
