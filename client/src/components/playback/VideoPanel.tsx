@@ -81,6 +81,8 @@ export interface RecordingSources {
     compareBot?: CompleteBot
     /** Starts the downloads the replay and map still need */
     pump: () => void
+    /** Takes the graphics' errors, so the player also learns of a lost device */
+    takeGraphicsErrors: () => string[]
 }
 
 type Phase =

@@ -410,16 +410,28 @@ async function getGraphicsAndSurface(canvas: HTMLCanvasElement): Promise<{ graph
     }
 }
 
-/** Shows GPU errors, which WebGPU reports without throwing. `context` describes the player's state for device lost reports. */
-function reportGraphicsErrors(graphics: Graphics, setError: (error: string) => void, context: () => string) {
+function isDeviceLost(errors: string[]) {
+    return errors.some(e => e.startsWith("GPU device lost"));
+}
+
+/** Takes the GPU errors, which WebGPU reports without throwing, and notes a lost device. */
+function takeGraphicsErrors(graphics: Graphics): string[] {
     const errors = graphics.take_errors();
+    // A lost device can't render anything again, so the next replay gets a new one.
+    if (isDeviceLost(errors)) {
+        lostGraphics.add(graphics);
+        discardSharedGraphics(graphics);
+    }
+    return errors;
+}
+
+/** Shows GPU errors. `context` describes the player's state for device lost reports. */
+function reportGraphicsErrors(graphics: Graphics, setError: (error: string) => void, context: () => string) {
+    const errors = takeGraphicsErrors(graphics);
     if (errors.length === 0) {
         return;
     }
-    // A lost device can't render anything again, so the next replay gets a new one.
-    if (errors.some(e => e.startsWith("GPU device lost"))) {
-        lostGraphics.add(graphics);
-        discardSharedGraphics(graphics);
+    if (isDeviceLost(errors)) {
         errors.push(context());
     }
     setError(errors.join("\n"));
@@ -1285,7 +1297,10 @@ function Replays() {
         const map = mapRef.current;
         const bot = botRef.current;
         if (!graphics || !map || !bot) return undefined;
-        return { graphics, map, bot, compareBot: diffBotRef.current ?? undefined, pump: () => pumpRef.current() };
+        return {
+            graphics, map, bot, compareBot: diffBotRef.current ?? undefined, pump: () => pumpRef.current(),
+            takeGraphicsErrors: () => takeGraphicsErrors(graphics),
+        };
     }, []);
 
     const onRecordingChange = useCallback((recording: boolean) => {

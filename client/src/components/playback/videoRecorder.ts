@@ -208,8 +208,8 @@ function squeezeToTvRange(context: CanvasRenderingContext2D) {
     context.globalAlpha = 1;
 }
 
-function throwGraphicsErrors(graphics: Graphics) {
-    const errors = graphics.take_errors();
+function throwGraphicsErrors(takeGraphicsErrors: () => string[]) {
+    const errors = takeGraphicsErrors();
     if (errors.length > 0) {
         throw new Error(errors.join("\n"));
     }
@@ -279,6 +279,8 @@ export interface RecordVideoOptions {
     settings: VideoSettings
     /** Starts the downloads the replay and map still need, see the player's pump */
     pump: () => void
+    /** Takes the graphics' errors, which WebGPU reports without throwing */
+    takeGraphicsErrors: () => string[]
     signal: AbortSignal
     onProgress: (progress: RecordingProgress) => void
     /** Called with the latest frame now and then, to show it right away (it's only valid in the same task) */
@@ -292,7 +294,7 @@ export interface RecordVideoOptions {
  * Returns undefined if aborted.
  */
 export async function recordVideo(options: RecordVideoOptions): Promise<RecordedVideo | undefined> {
-    const { graphics, map, bot, compareBot, settings, pump, signal, onProgress, onPreview } = options;
+    const { graphics, map, bot, compareBot, settings, pump, takeGraphicsErrors, signal, onProgress, onPreview } = options;
     const encoder = encoderOptions(settings);
     const fps = settings.fps;
 
@@ -310,7 +312,7 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
         pump();
         loader.uploadReady(map, graphics);
         map.promote_ready_assets(graphics);
-        throwGraphicsErrors(graphics);
+        throwGraphicsErrors(takeGraphicsErrors);
         await waitFrame();
     }
 
@@ -415,7 +417,7 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
                 squeezeToTvRange(context);
             }
             await source.add(time, 1 / fps);
-            throwGraphicsErrors(graphics);
+            throwGraphicsErrors(takeGraphicsErrors);
             now = performance.now();
             if (frame === 0 || now - lastYield >= YIELD_INTERVAL_MS) {
                 onProgress({ step: "recording", frame, frameCount, bytes });
