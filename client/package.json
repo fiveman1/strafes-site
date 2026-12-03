@@ -27,7 +27,7 @@
         "thumbhash": "^0.1.1"
     },
     "scripts": {
-        "build": "vite build",
+        "build": "vite build --outDir build-next && node swap-build.mjs",
         "dev": "vite"
     },
     "devDependencies": {
