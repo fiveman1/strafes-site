@@ -12,7 +12,7 @@ const CONTROL_CHARS = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g;
 const STACKED_MARKS = /(\p{M}{2})\p{M}+/gu;
 // The same character more than 5 times in a row
 const REPEATED_CHARS = /(.)\1{5,}/gu;
-const MAX_LINES = 3;
+const MAX_LINES = 5;
 
 /** Cleans up a comment before it's checked and stored. Can return an empty string. */
 export function normalizeComment(text: string): string {
