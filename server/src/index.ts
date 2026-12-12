@@ -37,6 +37,7 @@ import { apiErrorHandler } from "./links/middleware.js";
 import { getAccessoryEffects } from "./avatarEffects.js";
 import { getAvatarFiles } from "./avatars.js";
 import { getLatestVideo } from "./youtube.js";
+import { startUpstreamBudget, upstreamBudgetMiddleware } from "./upstreamBudget.js";
 
 // Log instead of crashing the whole server when a stray promise rejects
 process.on("unhandledRejection", (reason) => {
@@ -52,6 +53,7 @@ if (!STRAFES_DB_USER || !STRAFES_DB_PASSWORD) {
 }
 
 const globalsClient = new GlobalsClient(STRAFES_DB_USER, STRAFES_DB_PASSWORD);
+startUpstreamBudget(globalsClient.pool);
 
 const CLIENT_ID = process.env.ROBLOX_CLIENT_ID;
 const CLIENT_SECRET = process.env.ROBLOX_CLIENT_SECRET;
@@ -94,6 +96,7 @@ const openapiDir = path.join(dirName, "../openapi/");
 
 const COOKIE_SECRET = process.env.COOKIE_SECRET;
 app.use(cookieParser(COOKIE_SECRET));
+app.use(upstreamBudgetMiddleware);
 
 app.use(express.json());
 

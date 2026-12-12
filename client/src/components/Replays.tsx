@@ -710,10 +710,6 @@ function Replays() {
             return;
         }
 
-        if (replay.compareTimeId) {
-            queryClient.query(replayAssetQueries.bot(replay.compareTimeId)).catch(noop);
-        }
-
         let isCanceled = false;
         let pumpInterval: ReturnType<typeof setInterval> | undefined = undefined;
         setDiffReady(false);
@@ -740,6 +736,10 @@ function Replays() {
                 setLoadStep("graphics");
                 const { graphics, surface } = await getGraphicsAndSurface(canvas);
                 setGraphicsReady(true);
+
+                if (replay.compareTimeId) {
+                    queryClient.query(replayAssetQueries.bot(replay.compareTimeId)).catch(noop);
+                }
 
                 setDebugInfo(graphics.debug_info());
 

@@ -7,6 +7,7 @@ import { Game, RankSortBy, Style, TimeSortBy } from "shared";
 import { IS_DEV_MODE, memoizeAsync } from "../util.js";
 import { getRetryAfterMs } from "../requests.js";
 import { unlessFailed, UpstreamFailure } from "../upstream.js";
+import { consumeUpstreamBudget, UpstreamBudgetError } from "../upstreamBudget.js";
 
 const STRAFES_KEY = process.env.STRAFES_KEY;
 if (!STRAFES_KEY) {
@@ -27,6 +28,7 @@ class NoResponseError extends Error {
 
 /** fetch, but gives up after REQUEST_TIMEOUT_MS (by itself it waits minutes for a response) */
 async function fetchWithTimeout(...[input, init]: Parameters<typeof fetch>) {
+    await consumeUpstreamBudget();
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
     try {
         return await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
@@ -79,6 +81,10 @@ function isNotFound(err: unknown) {
 
 /** Logs a failed request (just the status and path outside dev), and says why it failed. */
 function onApiError(err: unknown) {
+    // Not a failure of StrafesNET, and consumeUpstreamBudget already said so
+    if (err instanceof UpstreamBudgetError) {
+        return new UpstreamFailure("StrafesNET", 429, err.retryAfterMs);
+    }
     const response = err instanceof Response ? err : undefined;
     if (IS_DEV_MODE) {
         console.error(err);
