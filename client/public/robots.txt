@@ -5,6 +5,9 @@ Crawl-delay: 10
 User-agent: meta-externalagent
 Disallow: /
 
+User-agent: meta-webindexer
+Disallow: /
+
 User-agent: Google-Extended
 Disallow: /
 
