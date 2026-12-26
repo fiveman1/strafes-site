@@ -59,28 +59,22 @@ export class AuthClient {
         const codeVerifier = client.randomPKCECodeVerifier();
         const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
 
+        // Roblox rejects the authorization request without a state, even though it supports PKCE
+        const state = client.randomState();
+
         const params: Record<string, string> = {
             redirect_uri: this.baseURL + "/oauth/callback",
             scope: this.SCOPE,
             response_type: "code",
             code_challenge: codeChallenge,
             code_challenge_method: "S256",
+            state: state,
         };
-
-        if (!this.config.serverMetadata().supportsPKCE()) {
-            /**
-             * We cannot be sure the server supports PKCE so we're going to use state too.
-             * Use of PKCE is backwards compatible even if the AS doesn't support it which
-             * is why we're using it regardless. Like PKCE, random state must be generated
-             * for every redirect to the authorization_endpoint.
-             */
-            params.state = client.randomState();
-        }
 
         const expiresAt = Date.now() + (60 * 1000); // 1 minute
         const options = this.createCookieOptions(new Date(expiresAt));
         response.cookie("codeVerifier", codeVerifier, options);
-        response.cookie("state", params.state, options);
+        response.cookie("state", state, options);
         response.cookie("path", result.path, options);
 
         response.status(200).json({ url: client.buildAuthorizationUrl(this.config, params).href });
