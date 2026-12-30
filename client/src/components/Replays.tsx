@@ -33,7 +33,7 @@ import { getMapAssetLoader } from "./playback/mapAssetLoader";
 import { compiledWasm } from "./playback/wasmModule";
 import { mapIngestStats, PlaybackStats } from "./playback/playbackStats";
 import { AutoGraphicsTuner, canvasPixelRatio, GraphicsLevel, guessGraphicsLevel, toGraphicsQuality, useGraphicsSettings } from "./playback/graphicsSettings";
-import { canRecordVideo, VideoSection } from "./playback/videoRecorder";
+import { canRecordVideo, VideoTrim } from "./playback/videoRecorder";
 import VideoPanel, { RecordingSources } from "./playback/VideoPanel";
 import { FreeCameraController } from "./playback/freeCamera";
 import { ThirdPersonController, ThirdPersonState } from "./playback/thirdPerson";
@@ -340,12 +340,12 @@ function replayFilename(replay: Replay) {
 }
 
 /**
- * With where the section starts and ends, so videos of one replay have different names. Like the player, times count from
- * the run's start, `runStart` seconds into the replay.
+ * With where a trimmed video starts and ends, so videos of one replay have different names. Like the player, times
+ * count from the run's start, `runStart` seconds into the replay.
  */
-function videoFilename(replay: Replay, section: VideoSection | undefined, runStart: number) {
+function videoFilename(replay: Replay, trim: VideoTrim | undefined, runStart: number) {
     const time = (seconds: number) => filenameTime(Math.round((seconds - runStart) * 1000));
-    const part = section ? ` from ${time(section.start)} to ${time(section.end)}` : "";
+    const part = trim ? ` from ${time(trim.start)} to ${time(trim.end)}` : "";
     return `${replayFilename(replay)}${part}.mp4`;
 }
 
@@ -645,7 +645,7 @@ function Replays() {
     const isShowingThumb = useRef(false);
     const [ videoOpen, setVideoOpen ] = useState(false);
     // the part of the replay to record, kept while the video panel is closed
-    const [ videoSection, setVideoSection ] = useState<{ replayId: Replay["id"], section: VideoSection }>();
+    const [ videoTrim, setVideoTrim ] = useState<{ replayId: Replay["id"], trim: VideoTrim }>();
     // while recording a video or taking a screenshot the render loop doesn't draw, see recordVideo and takeScreenshot
     const recordingRef = useRef(false);
     // Bumped to load the replay again with new graphics after the device was lost, at the bot time in resumeRef
@@ -1413,10 +1413,10 @@ function Replays() {
         }
     }, [captureScreenshot, showScreenshotNotice]);
 
-    const section = videoSection && videoSection.replayId === replay?.id ? videoSection.section : undefined;
+    const trim = videoTrim && videoTrim.replayId === replay?.id ? videoTrim.trim : undefined;
     const replayId = replay?.id;
-    const onChangeSection = useCallback((section: VideoSection | undefined) => {
-        setVideoSection(section && replayId !== undefined ? { replayId, section } : undefined);
+    const onChangeTrim = useCallback((trim: VideoTrim | undefined) => {
+        setVideoTrim(trim && replayId !== undefined ? { replayId, trim } : undefined);
     }, [replayId]);
     const getPlayerTime = useCallback(() => playbackTime.get() + botOffset, [playbackTime, botOffset]);
     const onShowTime = useCallback((time: number) => {
@@ -1672,11 +1672,11 @@ function Replays() {
                                 key={replay.id}
                                 getSources={getRecordingSources}
                                 captureScreenshot={captureScreenshot}
-                                filename={videoFilename(replay, section, botOffset)}
+                                filename={videoFilename(replay, trim, botOffset)}
                                 replaySeconds={duration + botOffset}
                                 runStart={botOffset}
-                                section={section}
-                                onChangeSection={onChangeSection}
+                                trim={trim}
+                                onChangeTrim={onChangeTrim}
                                 getPlayerTime={getPlayerTime}
                                 onShowTime={onShowTime}
                                 canCompare={allowDiff}

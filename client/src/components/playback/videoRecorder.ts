@@ -44,7 +44,7 @@ export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
 };
 
 /** The part of the replay to record, in seconds since its start */
-export interface VideoSection {
+export interface VideoTrim {
     start: number
     end: number
 }
@@ -76,11 +76,11 @@ function endHold(settings: VideoSettings, canCompare: boolean) {
 }
 
 /**
- * How long the video is, in seconds. The last frame is only held at the end of the replay: a section ending before it
- * just stops there.
+ * How long the video is, in seconds. The last frame is only held at the end of the replay: a trimmed video ending
+ * before it just stops there.
  */
-export function videoLength(settings: VideoSettings, canCompare: boolean, replaySeconds: number, section: VideoSection | undefined) {
-    const { start, end } = section ?? { start: 0, end: replaySeconds };
+export function videoLength(settings: VideoSettings, canCompare: boolean, replaySeconds: number, trim: VideoTrim | undefined) {
+    const { start, end } = trim ?? { start: 0, end: replaySeconds };
     // the end may be a rounding error off
     const reachesEnd = end > replaySeconds - 0.001;
     return reachesEnd ? replaySeconds - start + endHold(settings, canCompare) : end - start;
@@ -300,7 +300,7 @@ export interface RecordVideoOptions {
     compareBot?: CompleteBot
     settings: VideoSettings
     /** Left out to record the whole replay */
-    section?: VideoSection
+    trim?: VideoTrim
     /** Starts the downloads the replay and map still need, see the player's pump */
     pump: () => void
     /** Takes the graphics' errors, which WebGPU reports without throwing */
@@ -312,13 +312,13 @@ export interface RecordVideoOptions {
 }
 
 /**
- * Records the replay, or a section of it, to an MP4 once the whole map is loaded, so nothing pops in. Frame times come
+ * Records the replay, or part of it, to an MP4 once the whole map is loaded, so nothing pops in. Frame times come
  * from the frame number, not the clock, so it runs as fast as the GPU draws. Leaves the graphics on the settings' preset.
  * The page's own render loop must not draw while this runs: both share the graphics' shadow maps.
  * Returns undefined if aborted.
  */
 export async function recordVideo(options: RecordVideoOptions): Promise<RecordedVideo | undefined> {
-    const { graphics, map, bot, compareBot, settings, section, pump, takeGraphicsErrors, signal, onProgress, onPreview } = options;
+    const { graphics, map, bot, compareBot, settings, trim, pump, takeGraphicsErrors, signal, onProgress, onPreview } = options;
     const encoder = encoderOptions(settings);
     const fps = settings.fps;
 
@@ -361,8 +361,8 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
     const blend = samples > 1 ? graphics.new_frame_blend(surface, false) : undefined;
     // the session would loop a second after the end, so the time stops there and the last frame stays
     const duration = bot.duration();
-    const start = section?.start ?? 0;
-    const frameCount = Math.floor(videoLength(settings, compareBot !== undefined, duration, section) * fps);
+    const start = trim?.start ?? 0;
+    const frameCount = Math.floor(videoLength(settings, compareBot !== undefined, duration, trim) * fps);
     const file = await createVideoFile();
     const output = new Output({
         // the frame count is known, so the index can go at the start without keeping the video in memory until the end
