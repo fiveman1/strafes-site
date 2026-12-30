@@ -72,8 +72,9 @@ export function endHold(settings: VideoSettings, canCompare: boolean) {
  * Recordings are TV range (16 to 235, also called limited range): the standard for video, which players, phones, TVs and
  * video sites all expect, so a recording looks right wherever it's watched or uploaded. Full range only looks right where
  * the player reads its label, and some don't.
- * Browsers' encoders turn canvas frames into full range, so each frame is squeezed into 16 + x * 219/255 first, by
- * blending gray over it at this alpha (2D canvases blend the sRGB values), and the video is labeled TV range.
+ * Some browsers' encoders turn canvas frames into full range (see encodesFullRange). Each frame is then squeezed into
+ * 16 + x * 219/255 first, by blending gray over it at this alpha (2D canvases blend the sRGB values), and the video is
+ * labeled TV range.
  */
 const TV_RANGE_ALPHA = 36 / 255;
 /** 113 * 36/255 = 15.95, the 16 under black */
@@ -169,8 +170,10 @@ function waitFrame() {
  * Whether the browser's encoder turns this canvas into full range video (WebCodecs has no setting for it), from what
  * the stream says for AV1, or else the color space the encoder reports, after encoding one frame. Undefined if
  * neither says or the test fails.
+ * Draws over the canvas: browsers can encode a canvas nothing was drawn to from the CPU, in full range, but one drawn by
+ * the GPU, like the recording's frames, in TV range.
  */
-async function encodesFullRange(canvas: HTMLCanvasElement, options: ReturnType<typeof encoderOptions>): Promise<boolean | undefined> {
+async function encodesFullRange(context: CanvasRenderingContext2D, options: ReturnType<typeof encoderOptions>): Promise<boolean | undefined> {
     let fullRange: boolean | undefined = undefined;
     const codec = options.codec;
     const encoder = new VideoEncoder({
@@ -186,7 +189,8 @@ async function encodesFullRange(canvas: HTMLCanvasElement, options: ReturnType<t
     });
     try {
         encoder.configure(testEncoderConfig(options));
-        const frame = new VideoFrame(canvas, { timestamp: 0 });
+        context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+        const frame = new VideoFrame(context.canvas, { timestamp: 0 });
         encoder.encode(frame, { keyFrame: true });
         frame.close();
         await encoder.flush();
@@ -328,7 +332,7 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
         throw new Error("This browser couldn't make a canvas to record from.");
     }
     // without an answer, keep full range and label it so
-    const tvRange = await encodesFullRange(videoCanvas, encoder) === true;
+    const tvRange = await encodesFullRange(context, encoder) === true;
     const checkpoints = settings.hud.checkpoints && compareBot ? checkpointDiffs(bot, compareBot, map, settings.hud.finish) : [];
     const hud = await VideoHud.create(context, settings.hud, checkpoints, width, height);
     const surface = graphics.new_surface(gpuCanvas);
