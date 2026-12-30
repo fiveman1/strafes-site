@@ -19,13 +19,15 @@ import { DOWNLOAD_KEEP_MS, downloadBlob } from "./download";
 import { GRAPHICS_LEVELS, GraphicsLevel } from "./graphicsSettings";
 import { DIFF_BAD_COLOR, DIFF_GOOD_COLOR } from "./videoHud";
 import { MAX_BLUR, MAX_FOCUS_DISTANCE, MAX_FOV, MAX_SAMPLES, MIN_BLUR, MIN_FOCUS_DISTANCE, MIN_FOV, MIN_SAMPLES, readScreenshotSettings, SAMPLE_GROUP, ScreenshotFocus, ScreenshotSettings, ScreenshotSize, screenshotDimensions, writeScreenshotSettings } from "./screenshot";
-import { canEncodeSettings, CODEC_NAMES, DEFAULT_VIDEO_SETTINGS, MAX_BLUR_SAMPLES, MAX_BLUR_STRENGTH, MIN_BLUR_SAMPLES, MIN_BLUR_STRENGTH, endHold, RecordedVideo, recordVideo, RecordingProgress, VIDEO_RESOLUTIONS, VideoCodec, VideoFrameRate, VideoQuality, VideoResolution, VideoSettings } from "./videoRecorder";
+import { canEncodeSettings, CODEC_NAMES, DEFAULT_VIDEO_SETTINGS, MAX_BLUR_SAMPLES, MAX_BLUR_STRENGTH, MIN_BLUR_SAMPLES, MIN_BLUR_STRENGTH, RecordedVideo, recordVideo, RecordingProgress, VIDEO_RESOLUTIONS, VideoCodec, VideoFrameRate, VideoQuality, VideoResolution, videoLength, VideoSection, VideoSettings } from "./videoRecorder";
+import VideoSectionPicker, { MIN_SECTION_SECONDS } from "./VideoSectionPicker";
 
 const SETTINGS_KEY = "player_videoSettings";
 /** Whether the panel last showed video or screenshot settings */
 const MODE_KEY = "player_capturePanelMode";
 /** Width of the settings' labels, so their options line up */
 const LABEL_WIDTH = "128px";
+const PANEL_COLOR = "rgba(20, 20, 20, 0.92)";
 /** Size the preview is drawn at, scaled to fit the panel */
 const PREVIEW_WIDTH = 640;
 const PREVIEW_HEIGHT = 360;
@@ -42,6 +44,12 @@ const MODE_LABELS: [PanelMode, React.ReactNode][] = [
     ["video", <><VideocamIcon fontSize="small" sx={{ mr: 0.5 }} />Video</>],
     ["screenshot", <><PhotoCameraIcon fontSize="small" sx={{ mr: 0.5 }} />Screenshot</>],
 ];
+type SectionChoice = "whole" | "custom";
+const SECTION_LABELS: [SectionChoice, string][] = [["whole", "Whole replay"], ["custom", "Custom"]];
+/** On the section's settings, which stay visible while the rest of the panel is hidden */
+const SECTION_CLASS = "videoSection";
+/** How long the player stays uncovered after the section changed, in milliseconds */
+const SECTION_PREVIEW_MS = 800;
 type DiffChoice = "off" | "time" | "speed";
 
 /** Example diff lines as the video draws them, for the Diff buttons: text, and whether it's better than the compared run */
@@ -232,6 +240,15 @@ interface VideoPanelProps {
     filename: string
     /** Seconds of replay, from its start to its end */
     replaySeconds: number
+    /** Seconds of replay before the run's timer starts */
+    runStart: number
+    /** The part to record, or undefined for the whole replay */
+    section: VideoSection | undefined
+    onChangeSection: (section: VideoSection | undefined) => void
+    /** Where the player is, in seconds since the replay's start */
+    getPlayerTime: () => number
+    /** Pauses the player at this many seconds since the replay's start */
+    onShowTime: (time: number) => void
     /** Whether there's a run to compare with for the diffs */
     canCompare: boolean
     /** The page's render loop doesn't draw while recording, since both share the graphics */
@@ -243,7 +260,7 @@ interface VideoPanelProps {
 
 /** Records the replay to a video file: settings, then progress with a preview, then saving it. Covers the player. */
 function VideoPanel(props: VideoPanelProps) {
-    const { getSources, filename, replaySeconds, canCompare, onRecordingChange, captureScreenshot, onClose } = props;
+    const { getSources, filename, replaySeconds, runStart, section, onChangeSection, getPlayerTime, onShowTime, canCompare, onRecordingChange, captureScreenshot, onClose } = props;
 
     const [ mode, setModeState ] = useState<PanelMode>(() => localStorage.getItem(MODE_KEY) === "screenshot" ? "screenshot" : "video");
     const setMode = useCallback((mode: PanelMode) => {
@@ -259,6 +276,31 @@ function VideoPanel(props: VideoPanelProps) {
             return settings;
         });
     }, []);
+    // while the section changes, the panel is see-through to show the player at the end that moved
+    const [ sectionPreview, setSectionPreview ] = useState(false);
+    const sectionPreviewTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => () => clearTimeout(sectionPreviewTimer.current), []);
+    const onPickSection = useCallback((section: VideoSection, edge: number) => {
+        clearTimeout(sectionPreviewTimer.current);
+        setSectionPreview(true);
+        onChangeSection(section);
+        onShowTime(edge);
+    }, [onChangeSection, onShowTime]);
+    const onPickSectionEnd = useCallback(() => {
+        clearTimeout(sectionPreviewTimer.current);
+        sectionPreviewTimer.current = setTimeout(() => setSectionPreview(false), SECTION_PREVIEW_MS);
+    }, []);
+    // a custom section starts out from where the player is
+    const onChangeSectionChoice = useCallback((choice: SectionChoice) => {
+        if (choice === "whole") {
+            onChangeSection(undefined);
+            return;
+        }
+        const time = getPlayerTime();
+        const fits = time > 0 && time <= replaySeconds - MIN_SECTION_SECONDS;
+        onChangeSection({ start: fits ? time : 0, end: replaySeconds });
+    }, [getPlayerTime, replaySeconds, onChangeSection]);
+
     const [ phase, setPhase ] = useState<Phase>({ kind: "setup" });
     const abortRef = useRef<AbortController | null>(null);
     // the last finished video, deleted when the next starts or the panel closes
@@ -324,7 +366,7 @@ function VideoPanel(props: VideoPanelProps) {
         setPhase({ kind: "running", progress: { step: "loading", fraction: 0 }, encodeSeconds: 0 });
         onRecordingChange(true);
         try {
-            const recorded = await recordVideo({ ...sources, settings, signal: controller.signal, onProgress, onPreview });
+            const recorded = await recordVideo({ ...sources, settings, section, signal: controller.signal, onProgress, onPreview });
             if (recorded && !controller.signal.aborted) {
                 recordedRef.current = recorded;
                 downloadBlob(recorded.video, filename);
@@ -343,11 +385,11 @@ function VideoPanel(props: VideoPanelProps) {
             abortRef.current = null;
             onRecordingChange(false);
         }
-    }, [getSources, settings, filename, onProgress, onPreview, onRecordingChange, discardRecorded]);
+    }, [getSources, settings, section, filename, onProgress, onPreview, onRecordingChange, discardRecorded]);
 
     const onCancel = useCallback(() => abortRef.current?.abort(), []);
 
-    const videoSeconds = replaySeconds + endHold(settings, canCompare);
+    const videoSeconds = videoLength(settings, canCompare, replaySeconds, section);
     const hud = settings.hud;
     const diff: DiffChoice = !canCompare || !hud.checkpoints ? "off" : hud.checkpointSpeed ? "speed" : "time";
     const onChangeDiff = (choice: DiffChoice) => setSettings({
@@ -427,7 +469,8 @@ function VideoPanel(props: VideoPanelProps) {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                bgcolor: "rgba(0, 0, 0, 0.5)",
+                bgcolor: sectionPreview ? "transparent" : "rgba(0, 0, 0, 0.5)",
+                transition: "background-color .15s ease",
                 p: 1
             }}>
             <Box
@@ -441,8 +484,15 @@ function VideoPanel(props: VideoPanelProps) {
                     overscrollBehavior: "contain",
                     p: 2,
                     borderRadius: "8px",
-                    bgcolor: "rgba(20, 20, 20, 0.92)",
-                    color: "white"
+                    bgcolor: sectionPreview ? "transparent" : PANEL_COLOR,
+                    transition: "background-color .15s ease",
+                    color: "white",
+                    ...(sectionPreview && { scrollbarColor: "transparent transparent" }),
+                    // only hidden, so the slider stays where it's held
+                    [`& > :not(.${SECTION_CLASS})`]: {
+                        opacity: sectionPreview ? 0 : 1,
+                        transition: "opacity .15s ease"
+                    }
                 }}>
                 <Box sx={{ display: "flex", alignItems: "center" }}>
                     {phase.kind === "setup" ?
@@ -481,6 +531,34 @@ function VideoPanel(props: VideoPanelProps) {
                 {mode === "screenshot" && phase.kind === "setup" ? null
                 : phase.kind === "setup" ?
                 <>
+                    <Box
+                        className={SECTION_CLASS}
+                        sx={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 1.5,
+                            borderRadius: "4px",
+                            // the panel's color around just this, without taking more room
+                            bgcolor: sectionPreview ? PANEL_COLOR : "transparent",
+                            boxShadow: `0 0 0 8px ${sectionPreview ? PANEL_COLOR : "transparent"}`,
+                            // goes away only once the panel's own color is back, or the player would flash through
+                            transition: sectionPreview ? "none" : "background-color .15s ease .15s, box-shadow .15s ease .15s"
+                        }}>
+                        <ChoiceRow
+                            label="Section"
+                            options={SECTION_LABELS}
+                            value={section ? "custom" : "whole"}
+                            onChange={onChangeSectionChoice}
+                            // the length isn't known until the replay loads
+                            isDisabled={choice => choice === "custom" && replaySeconds <= MIN_SECTION_SECONDS} />
+                        {section &&
+                        <VideoSectionPicker
+                            section={section}
+                            replaySeconds={replaySeconds}
+                            runStart={runStart}
+                            onChange={onPickSection}
+                            onChangeEnd={onPickSectionEnd} />}
+                    </Box>
                     <ChoiceRow
                         label="Resolution"
                         options={RESOLUTION_LABELS}

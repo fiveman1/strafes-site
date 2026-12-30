@@ -43,6 +43,12 @@ export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
     hud: { speed: true, checkpoints: true, checkpointSpeed: true, finish: false }
 };
 
+/** The part of the replay to record, in seconds since its start */
+export interface VideoSection {
+    start: number
+    end: number
+}
+
 export const MIN_BLUR_SAMPLES = 2;
 export const MAX_BLUR_SAMPLES = 16;
 export const MIN_BLUR_STRENGTH = 10;
@@ -64,10 +70,22 @@ const END_HOLD = 1;
  * Seconds the last frame stays at the end: like the player waiting before it loops, or until the finish's diff has
  * faded out if it's shown. `canCompare` is whether there's a run to compare with.
  */
-export function endHold(settings: VideoSettings, canCompare: boolean) {
+function endHold(settings: VideoSettings, canCompare: boolean) {
     const finishShown = canCompare && settings.hud.checkpoints && settings.hud.finish;
     return finishShown ? Math.max(END_HOLD, DIFF_SHOWN_AFTER) : END_HOLD;
 }
+
+/**
+ * How long the video is, in seconds. The last frame is only held at the end of the replay: a section ending before it
+ * just stops there.
+ */
+export function videoLength(settings: VideoSettings, canCompare: boolean, replaySeconds: number, section: VideoSection | undefined) {
+    const { start, end } = section ?? { start: 0, end: replaySeconds };
+    // the end may be a rounding error off
+    const reachesEnd = end > replaySeconds - 0.001;
+    return reachesEnd ? replaySeconds - start + endHold(settings, canCompare) : end - start;
+}
+
 /**
  * Recordings are TV range (16 to 235, also called limited range): the standard for video, which players, phones, TVs and
  * video sites all expect, so a recording looks right wherever it's watched or uploaded. Full range only looks right where
@@ -281,6 +299,8 @@ export interface RecordVideoOptions {
     /** The run the checkpoint diffs compare with, if there is one */
     compareBot?: CompleteBot
     settings: VideoSettings
+    /** Left out to record the whole replay */
+    section?: VideoSection
     /** Starts the downloads the replay and map still need, see the player's pump */
     pump: () => void
     /** Takes the graphics' errors, which WebGPU reports without throwing */
@@ -292,13 +312,13 @@ export interface RecordVideoOptions {
 }
 
 /**
- * Records the whole replay to an MP4 once the whole map is loaded, so nothing pops in. Frame times come from the frame
- * number, not the clock, so it runs as fast as the GPU draws. Leaves the graphics on the settings' preset.
+ * Records the replay, or a section of it, to an MP4 once the whole map is loaded, so nothing pops in. Frame times come
+ * from the frame number, not the clock, so it runs as fast as the GPU draws. Leaves the graphics on the settings' preset.
  * The page's own render loop must not draw while this runs: both share the graphics' shadow maps.
  * Returns undefined if aborted.
  */
 export async function recordVideo(options: RecordVideoOptions): Promise<RecordedVideo | undefined> {
-    const { graphics, map, bot, compareBot, settings, pump, takeGraphicsErrors, signal, onProgress, onPreview } = options;
+    const { graphics, map, bot, compareBot, settings, section, pump, takeGraphicsErrors, signal, onProgress, onPreview } = options;
     const encoder = encoderOptions(settings);
     const fps = settings.fps;
 
@@ -341,7 +361,8 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
     const blend = samples > 1 ? graphics.new_frame_blend(surface, false) : undefined;
     // the session would loop a second after the end, so the time stops there and the last frame stays
     const duration = bot.duration();
-    const frameCount = Math.floor((duration + endHold(settings, compareBot !== undefined)) * fps);
+    const start = section?.start ?? 0;
+    const frameCount = Math.floor(videoLength(settings, compareBot !== undefined, duration, section) * fps);
     const file = await createVideoFile();
     const output = new Output({
         // the frame count is known, so the index can go at the start without keeping the video in memory until the end
@@ -353,7 +374,7 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
     try {
         graphics.set_graphics_quality(toGraphicsQuality(settings.graphics));
         session.advance_time(bot, map, 0);
-        session.set_bot_time(bot, map, 0, 0);
+        session.set_bot_time(bot, map, 0, start);
 
         const codec = encoder.codec;
         const source = new CanvasSource(videoCanvas, {
@@ -399,18 +420,18 @@ export async function recordVideo(options: RecordVideoOptions): Promise<Recorded
             const time = frame / fps;
             if (blend) {
                 for (let sample = 0; sample < samples; ++sample) {
-                    session.advance_time(bot, map, Math.min(time + (sample + 0.5) * sampleSeconds, duration));
+                    session.advance_time(bot, map, Math.min(time + (sample + 0.5) * sampleSeconds, duration - start));
                     graphics.add_video_sample(surface, blend, map, bot, session, 1 / samples, sample === 0);
                 }
                 graphics.show_blended_frame(surface, blend);
             }
             else {
-                session.advance_time(bot, map, Math.min(time, duration));
+                session.advance_time(bot, map, Math.min(time, duration - start));
                 graphics.render_video_frame(surface, map, bot, session);
             }
             // in the same task as the render, while the GPU canvas still holds it
             context.drawImage(gpuCanvas, 0, 0);
-            hud.draw(context, { time, speed: session.get_speed(bot) });
+            hud.draw(context, { time: start + time, speed: session.get_speed(bot) });
             let now = performance.now();
             if (now - lastPreview >= PREVIEW_INTERVAL_MS) {
                 lastPreview = now;

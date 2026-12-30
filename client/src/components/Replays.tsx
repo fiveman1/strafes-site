@@ -33,7 +33,7 @@ import { getMapAssetLoader } from "./playback/mapAssetLoader";
 import { compiledWasm } from "./playback/wasmModule";
 import { mapIngestStats, PlaybackStats } from "./playback/playbackStats";
 import { AutoGraphicsTuner, canvasPixelRatio, GraphicsLevel, guessGraphicsLevel, toGraphicsQuality, useGraphicsSettings } from "./playback/graphicsSettings";
-import { canRecordVideo } from "./playback/videoRecorder";
+import { canRecordVideo, VideoSection } from "./playback/videoRecorder";
 import VideoPanel, { RecordingSources } from "./playback/VideoPanel";
 import { FreeCameraController } from "./playback/freeCamera";
 import { ThirdPersonController, ThirdPersonState } from "./playback/thirdPerson";
@@ -339,8 +339,14 @@ function replayFilename(replay: Replay) {
     return getReplayTitle(replay, filenameTime(replay.time)).replace(/[\\/:*?"<>|]/g, "-");
 }
 
-function videoFilename(replay: Replay) {
-    return replayFilename(replay) + ".mp4";
+/**
+ * With where the section starts and ends, so videos of one replay have different names. Like the player, times count from
+ * the run's start, `runStart` seconds into the replay.
+ */
+function videoFilename(replay: Replay, section: VideoSection | undefined, runStart: number) {
+    const time = (seconds: number) => filenameTime(Math.round((seconds - runStart) * 1000));
+    const part = section ? ` from ${time(section.start)} to ${time(section.end)}` : "";
+    return `${replayFilename(replay)}${part}.mp4`;
 }
 
 /** With where in the replay it was taken, so screenshots of one replay have different names */
@@ -638,6 +644,8 @@ function Replays() {
     const pumpRef = useRef<() => void>(noop);
     const isShowingThumb = useRef(false);
     const [ videoOpen, setVideoOpen ] = useState(false);
+    // the part of the replay to record, kept while the video panel is closed
+    const [ videoSection, setVideoSection ] = useState<{ replayId: Replay["id"], section: VideoSection }>();
     // while recording a video or taking a screenshot the render loop doesn't draw, see recordVideo and takeScreenshot
     const recordingRef = useRef(false);
     // Bumped to load the replay again with new graphics after the device was lost, at the bot time in resumeRef
@@ -1405,6 +1413,17 @@ function Replays() {
         }
     }, [captureScreenshot, showScreenshotNotice]);
 
+    const section = videoSection && videoSection.replayId === replay?.id ? videoSection.section : undefined;
+    const replayId = replay?.id;
+    const onChangeSection = useCallback((section: VideoSection | undefined) => {
+        setVideoSection(section && replayId !== undefined ? { replayId, section } : undefined);
+    }, [replayId]);
+    const getPlayerTime = useCallback(() => playbackTime.get() + botOffset, [playbackTime, botOffset]);
+    const onShowTime = useCallback((time: number) => {
+        onDragPlayback(time - botOffset);
+        setPaused(true);
+    }, [onDragPlayback, botOffset]);
+
     const onOpenVideo = useCallback(() => setVideoOpen(true), []);
     const onCloseVideo = useCallback(() => setVideoOpen(false), []);
 
@@ -1653,8 +1672,13 @@ function Replays() {
                                 key={replay.id}
                                 getSources={getRecordingSources}
                                 captureScreenshot={captureScreenshot}
-                                filename={videoFilename(replay)}
+                                filename={videoFilename(replay, section, botOffset)}
                                 replaySeconds={duration + botOffset}
+                                runStart={botOffset}
+                                section={section}
+                                onChangeSection={onChangeSection}
+                                getPlayerTime={getPlayerTime}
+                                onShowTime={onShowTime}
                                 canCompare={allowDiff}
                                 onRecordingChange={onRecordingChange}
                                 onClose={onCloseVideo} />}
