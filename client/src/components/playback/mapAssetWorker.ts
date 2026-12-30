@@ -72,7 +72,7 @@ addEventListener("message", async (event: MessageEvent<WorkerInit | TranscodeReq
             height: texture.height,
             mipLevelCount: texture.mip_level_count,
             format: texture.format,
-            coverageAlpha: texture.coverage_alpha,
+            alpha: texture.alpha,
             data: transcoded
         };
         texture.free();

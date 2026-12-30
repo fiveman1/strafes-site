@@ -767,15 +767,15 @@ export class TranscodedTexture {
     /**
      * Rebuild from the fields of a TranscodedTexture sent from a web worker.
      */
-    constructor(texture_id: number, width: number, height: number, mip_level_count: number, format: number, coverage_alpha: boolean, data: Uint8Array | number[]);
+    constructor(texture_id: number, width: number, height: number, mip_level_count: number, format: number, alpha: number, data: Uint8Array | number[]);
     /**
      * Every mip level, largest first. Moves the data out, so it can only be taken once.
      */
     take_data(): Uint8Array;
     /**
-     * Whether its alpha is mostly fully clear or fully solid, see Texture::coverage_alpha.
+     * What its alpha is like, see TextureParts::alpha.
      */
-    readonly coverage_alpha: boolean;
+    readonly alpha: number;
     readonly format: number;
     readonly height: number;
     readonly mip_level_count: number;
@@ -1074,7 +1074,7 @@ export interface InitOutput {
     readonly thirdpersoncamera_set_distance: (a: number, b: number) => void;
     readonly thirdpersoncamera_turn: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly transcode_texture: (a: number, b: number, c: number, d: number) => number;
-    readonly transcodedtexture_coverage_alpha: (a: number) => number;
+    readonly transcodedtexture_alpha: (a: number) => number;
     readonly transcodedtexture_format: (a: number) => number;
     readonly transcodedtexture_height: (a: number) => number;
     readonly transcodedtexture_mip_level_count: (a: number) => number;
@@ -1082,14 +1082,14 @@ export interface InitOutput {
     readonly transcodedtexture_take_data: (a: number, b: number) => void;
     readonly transcodedtexture_texture_id: (a: number) => number;
     readonly transcodedtexture_width: (a: number) => number;
-    readonly __wasm_bindgen_func_elem_2287: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2287_223: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2287_225: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2287_226: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3643: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_3660: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2292: (a: number, b: number, c: any) => void;
-    readonly __wasm_bindgen_func_elem_2292_224: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2289: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2289_223: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2289_225: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2289_226: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3645: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_3662: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2294: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2294_224: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
