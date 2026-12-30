@@ -55,7 +55,7 @@ export type TranscodeResponse = {
     height: number;
     mipLevelCount: number;
     format: number;
-    alpha: number;
+    alpha: Uint32Array;
     data: Uint8Array;
 } | {
     id: number;
